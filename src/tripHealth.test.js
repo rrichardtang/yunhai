@@ -74,6 +74,8 @@ test('a shared travel day is not a conflict, a longer overlap is', () => {
     assert.equal(overlaps(build('2026-06-04')), 0);
     assert.equal(overlaps(build('2026-06-03')), 1);
   }
+  const noCheckout = { kind: 'hotel', startDate: '2026-06-01', endDate: '' };
+  assert.equal(overlaps({ bookings: [noCheckout, noCheckout] }), 1);
 });
 
 test('activities are checked at their placed time when days carry no activities', () => {

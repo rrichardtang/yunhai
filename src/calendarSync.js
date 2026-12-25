@@ -192,6 +192,9 @@ async function changeEventIfPresent(request) {
 
 async function syncItems({ userId, itineraryId, items }) {
   const synced = getSyncedEvents(userId, itineraryId);
+  if (!items.length && Object.keys(synced).length) {
+    throw Object.assign(new Error('This trip has no scheduled activities, so your Google Calendar was left unchanged.'), { statusCode: 409 });
+  }
   const counts = { created: 0, updated: 0, removed: 0 };
   const eventPath = (eventId) => `/calendars/primary/events/${encodeURIComponent(eventId)}`;
 

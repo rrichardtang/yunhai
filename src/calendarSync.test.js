@@ -1,15 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
+const jsonStore = require('./services/jsonStore');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const STORES = ['google-calendar-tokens.json', 'calendar-sync-state.json'].map((f) => path.join(DATA_DIR, f));
+const stores = new Map();
+jsonStore.readJson = (file, fallback) => structuredClone(stores.get(file) ?? fallback);
+jsonStore.writeJson = (file, value) => stores.set(file, structuredClone(value));
+
 const {
   buildCalendarItems, setUserGoogleToken, getUserGoogleToken, getValidAccessToken, getSyncedEvents, syncItems, detectConflicts
 } = require('./calendarSync');
 
-const USER = `test-calendar-${process.pid}`;
+const USER = 'test-user';
 const TRIP = 'it_test';
 const HOUR = 3600 * 1000;
 const realFetch = global.fetch;
@@ -46,10 +47,11 @@ function fakeCalendar() {
   return events;
 }
 
-const originals = STORES.map((file) => (fs.existsSync(file) ? fs.readFileSync(file) : null));
-test.beforeEach(() => setUserGoogleToken(USER, { accessToken: 'live', refreshToken: 'r1', expiryDate: Date.now() + HOUR }));
+test.beforeEach(() => {
+  stores.clear();
+  setUserGoogleToken(USER, { accessToken: 'live', refreshToken: 'r1', expiryDate: Date.now() + HOUR });
+});
 test.afterEach(() => { global.fetch = realFetch; });
-test.after(() => STORES.forEach((file, i) => (originals[i] ? fs.writeFileSync(file, originals[i]) : fs.rmSync(file, { force: true }))));
 
 test('events use the city timezone, including across daylight saving', () => {
   const [tokyo] = buildCalendarItems(trip());
@@ -79,9 +81,24 @@ test('an edited activity updates its event; a removed one is deleted; a missing 
 
   events.clear();
   assert.deepEqual(await sync(trip()), { created: 1, updated: 0, removed: 0 });
-  assert.deepEqual(await sync(trip({ reviewed: {} })), { created: 0, updated: 0, removed: 1 });
-  assert.equal(events.size, 0);
-  assert.deepEqual(getSyncedEvents(USER, TRIP), {});
+
+  const twoStops = trip({
+    activities: [{ id: 'a1', name: 'Temple' }, { id: 'a2', name: 'Museum' }],
+    reviewed: { a1: { approved: true }, a2: { approved: true } },
+    placements: { a1: { dayId: 'd1', time: '10:00' }, a2: { dayId: 'd1', time: '13:00' } }
+  });
+  assert.deepEqual(await sync(twoStops), { created: 1, updated: 1, removed: 0 });
+  assert.deepEqual(await sync({ ...twoStops, reviewed: { a2: { approved: true } } }), { created: 0, updated: 1, removed: 1 });
+  assert.deepEqual([...events.values()].map((e) => e.summary), ['Museum']);
+  assert.deepEqual(Object.keys(getSyncedEvents(USER, TRIP)), ['a2']);
+
+  await assert.rejects(sync(trip({ placements: {} })), /left unchanged/);
+  assert.equal(events.size, 1);
+});
+
+test('a city visited twice in a row exports its shared day once', () => {
+  const day = { id: 'Tokyo-2026-05-01', city: 'Tokyo', date: '2026-05-01' };
+  assert.equal(buildCalendarItems(trip({ days: [day, { ...day }], placements: { a1: { dayId: day.id, time: '10:00' } } })).length, 1);
 });
 
 test('conflict check ignores events this trip created', async () => {

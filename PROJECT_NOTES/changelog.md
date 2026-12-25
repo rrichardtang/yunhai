@@ -2279,9 +2279,10 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `src/calendarSync.js`, `src/routes/calendar.js`: expired access tokens are refreshed; a revoked grant
   disconnects instead of failing until expiry; edited activities update their event, removed ones are
   deleted, missing events are recreated; event times use the city's timezone; the conflict check
-  ignores the trip's own events; a second simultaneous sync of a trip is refused.
+  ignores the trip's own events; a second simultaneous sync of a trip is refused, as is a
+  sync that would empty the calendar because the trip has nothing scheduled.
 - `src/services/scheduledDays.js` (new): Google sync, `.ics` export and server trip health read
   placements, so a trip autosaved after finalizing no longer exports an empty calendar.
 - `src/tripHealth.js`, Setup overlap count in `public/app.js`: cities sharing a travel day, and hotels
   sharing a checkout/check-in day, are no longer conflicts. Longer overlaps still are.
-- Added `@photostructure/tz-lookup`. Suite 309 to 317 tests, all passing; Google was faked.
+- Added `@photostructure/tz-lookup`. Suite 309 to 318 tests, all passing; Google was faked.

@@ -20,6 +20,12 @@ function toMinutes(raw = '') {
   return (hours * 60) + minutes;
 }
 
+function bookingEnd(booking, start) {
+  const end = toDate(booking.endDate) || start;
+  const oneNight = 24 * 60 * 60 * 1000;
+  return booking.kind === 'hotel' && start && end <= start ? new Date(start.getTime() + oneNight) : end;
+}
+
 function createIssue(type, severity, message, context = {}) {
   return { id: `${type}:${message}`.slice(0, 160), type, severity, message, context };
 }
@@ -143,12 +149,12 @@ function collectIssues(itinerary = {}, checklist = []) {
   for (let i = 0; i < bookings.length; i += 1) {
     const a = bookings[i] || {};
     const aStart = toDate(a.startDate);
-    const aEnd = toDate(a.endDate || a.startDate);
+    const aEnd = bookingEnd(a, aStart);
     if (!aStart || !aEnd) continue;
     for (let j = i + 1; j < bookings.length; j += 1) {
       const b = bookings[j] || {};
       const bStart = toDate(b.startDate);
-      const bEnd = toDate(b.endDate || b.startDate);
+      const bEnd = bookingEnd(b, bStart);
       if (!bStart || !bEnd) continue;
       const kind = String(a.kind || 'other');
       const overlaps = kind === 'hotel' ? aStart < bEnd && bStart < aEnd : aStart <= bEnd && bStart <= aEnd;

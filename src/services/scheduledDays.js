@@ -15,10 +15,12 @@ function scheduledDays(itinerary = {}) {
   const placements = itinerary.placements || {};
   if (!Object.values(placements).some((p) => p?.dayId)) return days;
 
-  return days.map((day) => ({
+  // A city visited twice in a row yields the same city-date day twice.
+  const dayById = new Map(days.map((day) => [day.id || `${day.city}-${day.date}`, day]));
+  return [...dayById].map(([dayId, day]) => ({
     ...day,
     activities: (itinerary.activities || [])
-      .filter((a) => itinerary.reviewed?.[a.id]?.approved && placements[a.id]?.dayId === (day.id || `${day.city}-${day.date}`))
+      .filter((a) => itinerary.reviewed?.[a.id]?.approved && placements[a.id]?.dayId === dayId)
       .map((a) => ({
         ...a,
         time: placements[a.id].time || a.timing?.preferred_time || a.suggested_time,

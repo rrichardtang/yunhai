@@ -1251,7 +1251,9 @@ code was broken. Follows decisions [2026-09-12]: pure logic may leave `app.js`.
 activity leaves the trip, recreate events deleted in Google.
 **Reasoning:** Keying by a hash of the content made every edit a new event beside the old one.
 **Alternatives rejected:** Leaving removed activities in the calendar: the same stale clutter.
-**Tradeoffs:** Edits made to those events in Google are overwritten on the next sync.
+**Tradeoffs:** Edits made to those events in Google are overwritten on the next sync. A trip with
+nothing scheduled is refused rather than mirrored, since that is more often lost data than intent, so
+removing the last activity leaves its event behind.
 
 ## [2026-12-25] City timezone from coordinates via `@photostructure/tz-lookup`
 **Decision:** Look up the timezone offline from city coordinates, else the activity's, else the server's.
