@@ -8,11 +8,11 @@ fake Calendar API only.
 every event once more and deletes the old ones, because old records were keyed by content.
 **Next action:** Connect, sync, edit and remove an activity, sync again, then sync over an hour later.
 
-## [2026-12-25] Detailed Trip Health panel is not on any page
+## [2026-12-25] Only the top Trip Health issue is visible
 **Status:** Pending input
-**Description:** `public/app.js` renders into `tripHealthSummary` and `tripHealthIssues` and scrolls to
-`tripHealthSection`, but no HTML has those ids. The Trip Health badge and popover are separate and work.
-**Next action:** Owner decides: put it back on a page, or delete the code.
+**Description:** The badge popover shows the issue count and the first issue; nothing lists the rest or lets
+the user dismiss one. The server's three `/api/itinerary/:id/trip-health` routes have no client caller.
+**Next action:** Owner decides: list every issue in the popover, or leave it; keep or delete the routes.
 
 ## [2026-12-25] Leftovers from the venue lint review
 **Status:** Deferred

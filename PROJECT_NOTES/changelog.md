@@ -2314,3 +2314,8 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - Deleting a trip no longer closes a different open trip, and a deleted trip no longer comes back as a draft.
 - Removed `renderSavedItineraries`, a duplicate list that had no place on any page.
 - Checked in Chromium with fake sign-in, against the previous version too.
+
+## [2026-12-25] Removed the detailed Trip Health panel code
+- `public/app.js`, `planner.html`, `tripHealth.css`: the panel had no place on any page. Its opener, the
+  popover's "Open Trip Health" button (it only jumped to Finalize), went with it. Badge and popover stay.
+- Saved verify/dismiss marks (`issueMeta`) are still honoured, so issues dismissed earlier stay dismissed.

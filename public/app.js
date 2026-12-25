@@ -175,9 +175,6 @@ const els = {
   tripHealthPopoverIssues: document.getElementById("tripHealthPopoverIssues"),
   tripHealthPopoverTopIssue: document.getElementById("tripHealthPopoverTopIssue"),
   tripHealthPopoverProgress: document.getElementById("tripHealthPopoverProgress"),
-  openTripHealthReviewBtn: document.getElementById("openTripHealthReviewBtn"),
-  tripHealthSummary: document.getElementById("tripHealthSummary"),
-  tripHealthIssues: document.getElementById("tripHealthIssues"),
 
   bookingChecklist: document.getElementById("bookingChecklist")
 };
@@ -971,7 +968,7 @@ function setStep(n, { pushHistory = true } = {}) {
 
   renderBudgetTracker();
   updateStepNavButtons();
-  renderTripHealth();
+  renderTripHealthBadge();
 }
 
 window.addEventListener('popstate', (e) => {
@@ -1358,7 +1355,6 @@ function computeTripHealthLocal() {
   return {
     status,
     issues,
-    unresolvedIssues,
     issueCount: unresolvedIssues.length,
     topIssue: unresolvedIssues[0]?.message || 'No issues detected',
     checklist,
@@ -2027,7 +2023,7 @@ function scheduleChecklistAutosave() {
   }, 600);
 }
 
-// ── renderTripHealth (badge + trip health panels) ─────────────────────────
+// ── renderTripHealthBadge (badge + popover) ─────────────────────────
 
 function clearItineraryColumns() {
   els.dayColumns.innerHTML = '';
@@ -2037,7 +2033,7 @@ function clearItineraryColumns() {
 function renderTripHealthBadge() {
   const tripLoaded = Boolean(state.currentItineraryId || (state.activities && state.activities.length));
   if (els.tripHealthBadge) els.tripHealthBadge.classList.toggle('hidden', !tripLoaded);
-  if (!tripLoaded) return false;
+  if (!tripLoaded) return;
   state.tripHealth = computeTripHealthLocal();
   const statusClass = String(state.tripHealth.status || '').toLowerCase().replace(/\s+/g, '-');
   if (els.tripHealthBadge) {
@@ -2048,86 +2044,6 @@ function renderTripHealthBadge() {
   if (els.tripHealthPopoverIssues) els.tripHealthPopoverIssues.textContent = `${state.tripHealth.issueCount} issue${state.tripHealth.issueCount === 1 ? '' : 's'}`;
   if (els.tripHealthPopoverTopIssue) els.tripHealthPopoverTopIssue.textContent = state.tripHealth.topIssue;
   if (els.tripHealthPopoverProgress) els.tripHealthPopoverProgress.textContent = `${state.tripHealth.checklistProgress.verified} of ${state.tripHealth.checklistProgress.total} items verified`;
-  return true;
-}
-
-function renderTripHealth() {
-  if (!renderTripHealthBadge()) {
-    if (els.tripHealthSummary) els.tripHealthSummary.innerHTML = '<p class="muted-text">Load or create a trip to open Trip Health.</p>';
-    if (els.tripHealthIssues) els.tripHealthIssues.innerHTML = '';
-    return;
-  }
-
-  if (els.tripHealthSummary) {
-    const checklist = state.bookingChecklist || [];
-    const verifiedCount = checklist.filter((item) => item.verified || item.status === 'resolved').length;
-    const unresolvedBookings = checklist.length - verifiedCount;
-    const totals = computeBudgetLensBreakdown();
-    const totalBudget = Number(state.tripBudget) || 0;
-    const delta = totalBudget > 0 ? totalBudget - totals.budgetLensTotal : null;
-    els.tripHealthSummary.innerHTML = `
-      <section class="trip-health-summary-card">
-        <h3>Health summary</h3>
-        <div class="trip-health-metrics">
-          <p><strong>Status:</strong> ${esc(state.tripHealth.status)}</p>
-          <p><strong>Open issues:</strong> ${state.tripHealth.issueCount}</p>
-          <p><strong>Unresolved bookings:</strong> ${unresolvedBookings}</p>
-          <p><strong>Verified items:</strong> ${verifiedCount}</p>
-          <p><strong>Biggest issue:</strong> ${esc(state.tripHealth.topIssue)}</p>
-        </div>
-      </section>
-      <section class="trip-health-summary-card">
-        <h3>Budget summary</h3>
-        <div class="trip-health-metrics">
-          <p><strong>Budget Tracker total:</strong> $${totals.budgetLensTotal.toFixed(2)}</p>
-          <p><strong>Absolute trip total:</strong> $${totals.absoluteTripTotal.toFixed(2)}</p>
-          <p><strong>Total trip budget:</strong> ${totalBudget > 0 ? `$${totalBudget.toFixed(2)}` : 'Not set'}</p>
-          <p><strong>Over / under:</strong> ${delta == null ? 'N/A' : (delta >= 0 ? `$${delta.toFixed(2)} under` : `$${Math.abs(delta).toFixed(2)} over`)}</p>
-          <p class="muted-text">Tracks total cost of planned activities.</p>
-        </div>
-      </section>
-    `;
-  }
-
-  if (els.tripHealthIssues) {
-    const unresolved = state.tripHealth.unresolvedIssues || [];
-    els.tripHealthIssues.innerHTML = unresolved.length
-      ? unresolved.map((issue) => {
-          const meta = state.bookingChecklistIssueMeta[issue.message] || {};
-          return `<article class="trip-health-issue-card" data-issue="${esc(issue.message)}">
-            <p><strong>${esc(issue.message)}</strong></p>
-            <div class="trip-health-issue-actions">
-              <button type="button" class="secondary" data-issue-action="fix">Fix</button>
-              <button type="button" class="secondary" data-issue-action="verify">Verify</button>
-              <button type="button" class="secondary" data-issue-action="dismiss">Dismiss</button>
-            </div>
-            <textarea rows="2" data-issue-note placeholder="Add note">${esc(meta.note || '')}</textarea>
-          </article>`;
-        }).join('')
-      : '<p class="muted-text">No unresolved issues.</p>';
-
-    els.tripHealthIssues.querySelectorAll('[data-issue]').forEach((node) => {
-      const key = node.getAttribute('data-issue');
-      const setMeta = (patch = {}) => {
-        state.bookingChecklistIssueMeta[key] = { ...(state.bookingChecklistIssueMeta[key] || {}), ...patch };
-        renderTripHealth();
-      };
-      node.querySelectorAll('[data-issue-action]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const action = btn.getAttribute('data-issue-action');
-          if (action === 'fix') {
-            openChecklistModal();
-            return;
-          }
-          if (action === 'verify') setMeta({ action: 'verified' });
-          if (action === 'dismiss') setMeta({ action: 'dismissed' });
-        });
-      });
-      node.querySelector('[data-issue-note]')?.addEventListener('input', (e) => {
-        state.bookingChecklistIssueMeta[key] = { ...(state.bookingChecklistIssueMeta[key] || {}), note: e.target.value };
-      });
-    });
-  }
 }
 
 function setPlanningLoading(isLoading, cityCount = 1) {
@@ -9869,19 +9785,6 @@ document.getElementById('addActivitySubmit')?.addEventListener('click', submitAd
 document.getElementById('addActivityModal')?.addEventListener('click', (e) => {
   if (e.target === document.getElementById('addActivityModal')) closeAddActivityModal();
 });
-els.openTripHealthReviewBtn?.addEventListener('click', () => {
-  // The badge that opens this gates on `currentItineraryId || activities.length`, and removing a
-  // city clears neither — so it stays visible and clickable from Setup after the last city is gone.
-  // The popover closes either way: a click that leaves it open behind an error banner reads as if
-  // nothing happened.
-  els.tripHealthPopover?.classList.add('hidden');
-  if (!canLeaveSetup()) return;
-  setStep(4);
-  requestAnimationFrame(() => {
-    document.getElementById('tripHealthSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-});
-
 els.activitiesGrid.addEventListener('change', () => {
   const approved = state.activities.filter((a) => state.reviewed[a.id]?.approved);
   state.days = expandDays(state.cities);
