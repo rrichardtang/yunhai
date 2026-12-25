@@ -26,7 +26,7 @@ owner: a separate limit of 4 at a time per user, extra requests wait.
 
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
-**Description:** Newly learned memory does not reach an open chat until the trip context changes
+**Description:** A refined activity that changes venue keeps the old photo. Newly learned memory does not reach an open chat until the trip context changes
 (`getCachedPrompt` key). A client disconnect does not cancel `/api/plan`. Deleting an itinerary
 leaves its attachments on disk. `resetToFresh` leaves the previous trip's budget and traveller
 inputs. `_syncedAt` is never set, so server profiles always win at sign-in. A city that fails

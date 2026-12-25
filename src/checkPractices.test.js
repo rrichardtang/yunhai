@@ -42,18 +42,37 @@ test('reports every occurrence with its line number', () => {
 });
 
 const PAST_BUGS = {
-  L2: ["app.post('/api/arrange', async (req, res) => {", "app.post('/api/arrange', asyncHandler(async (req, res) => {"],
-  L3: ["const s = JSON.parse(fs.readFileSync(FILE, 'utf8'));", 'const s = readJson(FILE, {});'],
-  L4: ['if (Number.isFinite(Number(merged.location?.lat))) {', 'const late = Number(platform.latency) + toCoords(a.lat, a.lng).lat;'],
-  L5: ['const start = new Date(y, m - 1, d, h, min, 0);', 'const start = new Date(Date.UTC(y, m - 1, d, h, min));'],
-  L6: ['for (const day of itinerary.days) {', 'for (const day of scheduledDays(itinerary)) {']
+  L2: {
+    bugs: ["app.post('/x', async (req, res) => {", '    async (req, res) => {', "router.get('/x', async function (req, res) {"],
+    fine: ["app.post('/x', asyncHandler(async (req, res) => {", "app.get('/x', (req, res) => { // not async"]
+  },
+  L3: { bugs: ["const s = JSON.parse(fs.readFileSync(FILE, 'utf8'));"], fine: ['const s = readJson(FILE, {});'] },
+  L4: {
+    bugs: ['if (Number.isFinite(Number(merged.location?.lat))) {', '[a.lat, a.lng].map(Number)', 'const p = { lat: +a.lat };'],
+    fine: ['const late = Number(platform.latency) + toCoords(a.lat, a.lng).lat;', '// Number(a.lat) would be 0 here']
+  },
+  L5: {
+    bugs: ['new Date(y, m - 1, d, h, min, 0);', 'new Date(`${date}T${time}:00`);', "new Date(date + 'T09:00:00');"],
+    fine: ['new Date(Date.UTC(y, m - 1, d, h, min));', 'new Date(`${date}T00:00:00Z`);', 'new Date(startDate);']
+  },
+  L6: {
+    bugs: ['for (const day of itinerary.days) {', 'const { days, cities } = itinerary;'],
+    fine: ['for (const day of scheduledDays(itinerary)) {', 'if (!itinerary.days?.length) return;']
+  }
 };
 
 test('each rule catches the bug it came from and accepts the fix', () => {
-  for (const [id, [bug, fixed]] of Object.entries(PAST_BUGS)) {
-    assert.deepEqual(violations(write('src/bug.js', bug)).map((v) => v.id), [id], bug);
-    assert.deepEqual(violations(write('src/fixed.js', fixed)), [], fixed);
+  const ids = (line) => violations(write('src/sample.js', line), dir).map((v) => v.id);
+  for (const [id, { bugs, fine }] of Object.entries(PAST_BUGS)) {
+    for (const line of bugs) assert.deepEqual(ids(line), [id], line);
+    for (const line of fine) assert.deepEqual(ids(line), [], line);
   }
+});
+
+test('a repo cloned under a folder named src is judged by its own layout', () => {
+  const root = path.join(dir, 'src', 'clone');
+  const script = write('src/clone/scripts/tool.js', "JSON.parse(fs.readFileSync(FILE, 'utf8'));");
+  assert.deepEqual(violations(script, root), []);
 });
 
 test('finds functions nothing calls and modules only tests load', () => {

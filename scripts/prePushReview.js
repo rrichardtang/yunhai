@@ -10,9 +10,9 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { repoViolations, report } = require('./checkPractices');
 
 const RECEIPT = path.join(__dirname, '..', '.claude', 'pre-push-review.json');
+const CHECKED_PATHS = ['src', 'scripts', 'shared', 'public', '.claude/agent-notes/review-checklist.md'];
 const CHECKLIST = path.join(__dirname, '..', '.claude', 'agent-notes', 'review-checklist.md');
 
 // Global git flags that consume the token after them, so `git -C /repo push` still resolves to
@@ -21,8 +21,8 @@ const FLAGS_TAKING_A_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '-
 
 function firstGitSubcommand(segment) {
   const tokens = segment.trim().split(/\s+/);
-  if (tokens[0] === 'sudo') tokens.shift();
-  if (tokens.shift() !== 'git') return '';
+  while (/^(sudo|env|command|exec|time)$|^\w+=/.test(tokens[0])) tokens.shift();
+  if (path.basename(tokens.shift() || '') !== 'git') return '';
   while (tokens.length) {
     const token = tokens[0];
     if (!token.startsWith('-')) return token;
@@ -40,7 +40,7 @@ function firstGitSubcommand(segment) {
 function isPushCommand(command) {
   return String(command || '')
     .replace(/'[^']*'|"[^"]*"/g, ' ')
-    .split(/&&|\|\||;|\||\n/)
+    .split(/[&|;()`\n]/)
     .some((segment) => firstGitSubcommand(segment) === 'push');
 }
 
@@ -61,7 +61,7 @@ function checklistProblems(checklistText, answersText, headSha) {
     ? [`first line must be "REVIEWED ${headSha.slice(0, 8)}"`]
     : [];
   return wrongCommit.concat(ids.flatMap((id) => {
-    const answers = [...answersText.matchAll(new RegExp(`^\\s*${id}: *(pass|n/a|fail)\\b[^\\w\\n]*(.*)$`, 'gim'))];
+    const answers = [...answersText.matchAll(new RegExp(`^\\s*${id}: *(pass|n/a|fail)(?=[\\s-]|$)[^\\w\\n]*(.*)$`, 'gim'))];
     if (answers.length !== 1) return [`${id} needs exactly one answer`];
     const [, verdict, evidence] = answers[0];
     if (verdict.toLowerCase() === 'fail') return [`${id} failed: ${evidence}`];
@@ -87,9 +87,9 @@ function pushRange() {
 
 function recordProblems(headSha, docsOnly) {
   if (!docsOnly) return checklistProblems(fs.readFileSync(CHECKLIST, 'utf8'), fs.readFileSync(0, 'utf8'), headSha);
-  return git('diff', '--name-only', pushRange()).split('\n')
-    .filter((file) => file && !file.endsWith('.md'))
-    .map((file) => `${file} is not documentation`);
+  const changed = git('diff', '--name-only', '--no-renames', '-z', pushRange()).split('\0').filter(Boolean);
+  if (!changed.length) return ['nothing to push, so nothing to record'];
+  return changed.filter((file) => !file.endsWith('.md')).map((file) => `${file} is not documentation`);
 }
 
 function record() {
@@ -108,7 +108,23 @@ function record() {
 
 function main(payload) {
   if (!isPushCommand(payload?.tool_input?.command)) return 0;
+  try {
+    return checkPush();
+  } catch (error) {
+    // Only exit code 2 blocks, so a crash here would otherwise wave the push through.
+    process.stderr.write(`Push blocked: the review gate itself failed. Fix it first.\n${error.stack}\n`);
+    return 2;
+  }
+}
 
+function checkPush() {
+  const uncommitted = git('status', '--porcelain', '--', ...CHECKED_PATHS);
+  if (uncommitted) {
+    process.stderr.write(`Push blocked: commit or stash these first, so what is checked is what is pushed.\n${uncommitted}\n`);
+    return 2;
+  }
+
+  const { repoViolations, report } = require('./checkPractices');
   const found = repoViolations();
   if (found.length) {
     process.stderr.write(`Push blocked. ${report(found)}`);

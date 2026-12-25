@@ -11,48 +11,60 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SOURCE_DIRS = ['src', 'scripts', 'shared', 'public'];
 const TEST_FILE = /\.test\.js$/;
-const SERVER_CODE = /(^|\/)src\/(?!.*\.test\.js$).*\.js$/;
-const APP_CODE = /(^|\/)(src|shared|public)\/(?!.*\.test\.js$).*\.js$/;
+// Matched against the path inside the repo, which may itself be cloned under a folder named src.
+const SERVER_CODE = /^src\/(?!.*\.test\.js$).*\.js$/;
+const APP_CODE = /^(src|shared|public)\/(?!.*\.test\.js$).*\.js$/;
+const COMMENT = /^\s*(\/\/|\*|\/\*)/;
+
+const COORDINATE = '(\\b(lat|lng|lon)|[lL]atitude|[lL]ongitude|Lat|Lng)\\b';
 
 // `except` lists the one module that implements the rule, never a caller that finds it inconvenient.
 const RULES = [
   {
     id: 'L1', files: /\.(js|mjs|cjs)$/, except: /checkPractices(\.test)?\.js$/,
-    pattern: /\b(TODO|FIXME|XXX|HACK)\b|not implemented|placeholder stub/i,
+    inComments: true,
+    pattern: /\b(TODO|FIXME|XXX|HACK)\b|[Nn]ot implemented|[Pp]laceholder stub/,
     fix: 'Finish the work or remove the marker. If the user asked for a stub, say so and proceed.'
   },
   {
     id: 'L2', files: SERVER_CODE,
-    pattern: /\bapp\.(get|post|put|patch|delete|use|all)\((?!.*asyncHandler\().*\basync\b/,
+    pattern: /^(?!.*asyncHandler\().*\basync\s*(function\s*\w*\s*)?\(\s*_?req\b/,
     fix: 'Wrap async handlers in asyncHandler(): a rejection outside their try/catch exits the process.'
   },
   {
-    id: 'L3', files: SERVER_CODE, except: /services\/(jsonStore|jsonFileCache)\.js$/,
+    id: 'L3', files: SERVER_CODE, except: /^src\/services\/(jsonStore|jsonFileCache)\.js$/,
     pattern: /JSON\.parse\(\s*fs\.readFileSync|writeFile(Sync)?\(.*JSON\.stringify/,
     fix: 'Use readJson/writeJson from services/jsonStore.js: a corrupt file must not be overwritten.'
   },
   {
-    id: 'L4', files: APP_CODE,
-    pattern: /\b(Number|parseFloat)\([^()]*(\b(lat|lng|lon)|[lL]atitude|[lL]ongitude|Lat|Lng)\b[^()]*\)/,
+    id: 'L4', files: APP_CODE, except: /^src\/services\/geo\.js$/,
+    pattern: new RegExp([
+      `\\b(Number|parseFloat)\\([^()]*${COORDINATE}[^()]*\\)`,
+      `\\[[^\\]]*${COORDINATE}[^\\]]*\\]\\.map\\(Number\\)`,
+      `[=(,:?[]\\s*\\+[\\w.?]*${COORDINATE}`
+    ].join('|')),
     fix: 'Number(null) is 0, a real location. Use toCoords (services/geo.js) or normalizeCoordinate (cityPlanner.js).'
   },
   {
     id: 'L5', files: SERVER_CODE,
-    pattern: /new Date\([^(),]+,[^,]+,|new Date\(`[^`]*T\d\d:\d\d(:\d\d)?`\)/,
+    pattern: /new Date\([^(),]+,[^,]+,|new Date\(`[^`]*\}T[^`]*(?<!Z)`\)|new Date\([^()]*\+\s*['"`]T[^)]*(?<!Z['"`])\)/,
     fix: "This builds the server's local time. Use the city's timezone (calendarSync.js zonedInstant) or Date.UTC."
   },
   {
-    id: 'L6', files: SERVER_CODE, except: /(services\/scheduledDays|itineraryStore|routes\/itinerary)\.js$/,
-    pattern: /\bitinerary\??\.days\b/,
+    id: 'L6', files: SERVER_CODE, except: /^src\/(services\/scheduledDays|itineraryStore|routes\/itinerary)\.js$/,
+    pattern: /\bitinerary\??\.days\b(?!\??\.length)|\{[^}]*\bdays\b[^}]*\}\s*=\s*itinerary\b/,
     fix: 'Autosave stores days without activities. Read scheduledDays(itinerary) instead.'
   }
 ];
 
-function violations(filePath) {
-  const rules = RULES.filter(({ files, except }) => files.test(filePath) && !except?.test(filePath));
+const pathInRepo = (file, root) => path.relative(root, file).split(path.sep).join('/');
+
+function violations(filePath, root = ROOT) {
+  const repoPath = pathInRepo(filePath, root);
+  const rules = RULES.filter(({ files, except }) => files.test(repoPath) && !except?.test(repoPath));
   if (!rules.length || !fs.existsSync(filePath)) return [];
   return fs.readFileSync(filePath, 'utf8').split('\n').flatMap((line, i) => rules
-    .filter(({ pattern }) => pattern.test(line))
+    .filter(({ pattern, inComments }) => pattern.test(line) && (inComments || !COMMENT.test(line)))
     .map(({ id, fix }) => ({ id, fix, file: filePath, line: i + 1, text: line.trim() })));
 }
 
@@ -80,13 +92,13 @@ function deadFunctions(sources) {
     })));
 }
 
-function testOnlyModules(sources) {
+function testOnlyModules(sources, root) {
   const production = sources.filter(({ file }) => !TEST_FILE.test(file));
   const required = new Set(production.flatMap(({ file, text }) => [...text.matchAll(/require\('(\.[^']+)'\)/g)]
     .map(([, target]) => path.resolve(path.dirname(file), target))
     .flatMap((target) => [target, `${target}.js`, path.join(target, 'index.js')])));
   return production
-    .filter(({ file }) => SERVER_CODE.test(file) && path.basename(file) !== 'server.js' && !required.has(path.resolve(file)))
+    .filter(({ file }) => SERVER_CODE.test(pathInRepo(file, root)) && path.basename(file) !== 'server.js' && !required.has(path.resolve(file)))
     .map(({ file }) => ({
       id: 'L8', file, line: 1, text: path.basename(file),
       fix: 'No production code loads this module, so its tests prove nothing. Test the live code and delete it.'
@@ -95,7 +107,11 @@ function testOnlyModules(sources) {
 
 function repoViolations(root = ROOT) {
   const sources = readSources(root);
-  return [...sources.flatMap(({ file }) => violations(file)), ...deadFunctions(sources), ...testOnlyModules(sources)];
+  return [
+    ...sources.flatMap(({ file }) => violations(file, root)),
+    ...deadFunctions(sources),
+    ...testOnlyModules(sources, root)
+  ];
 }
 
 function report(found) {

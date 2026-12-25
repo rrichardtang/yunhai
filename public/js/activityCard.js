@@ -77,10 +77,10 @@
   }
 
   function actCoords(activity = {}) {
-    const { lat, lng } = activity.location || {};
-    if (lat == null || lng == null) return null;
-    const [latitude, longitude] = [lat, lng].map(Number);
-    return Number.isFinite(latitude) && Number.isFinite(longitude) ? { lat: latitude, lng: longitude } : null;
+    const { normalizeCoordinate } = root || require('./cityPlanner');
+    const lat = normalizeCoordinate(activity.location?.lat);
+    const lng = normalizeCoordinate(activity.location?.lng);
+    return lat === null || lng === null ? null : { lat, lng };
   }
 
   function googleMapsLinkHtml(activity = {}) {

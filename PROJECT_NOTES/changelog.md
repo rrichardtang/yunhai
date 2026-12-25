@@ -2291,10 +2291,12 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `.claude/agent-notes/review-checklist.md` (new): 8 automatic rules and 14 judgement items, each from a
   bug that reached the repo. `felix.md` and `bob.md` (new) point both agents to it.
 - `scripts/checkPractices.js`: rules L1-L8, on every Edit/Write, in `npm test` and before a push. Run on
-  the code from before the review they report 78 places; on the current code, none.
+  the code from before the review they report 74 places; on the current code, none.
 - `scripts/prePushReview.js`: `--record` now needs felix's answer to every item for the exact commit;
   `--docs-only` accepts Markdown-only pushes.
-- Fixed what the rules found: a refined activity whose new venue could not be found was given an empty
-  location as if found (`src/routes/activities.js`); 11 async routes were missing `asyncHandler`;
+- A refined activity that changes venue no longer keeps the old venue's address, opening hours or price
+  level, and is looked up under its new name (`groundRenamedActivity` in `src/routes/activities.js`).
+- The gate refuses uncommitted code and refuses the push if it crashes.
+- Fixed what the rules found: 11 async routes were missing `asyncHandler`;
   coordinate parsing now lives in `toCoords` (`services/geo.js`); `.ics` times no longer pass through the
   server's timezone; removed the unused `isVenueActivity`.

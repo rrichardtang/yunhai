@@ -18,7 +18,7 @@ Checked on every Edit/Write, in `npm test`, and across the repo before every pus
 | L1 | Unfinished-work markers and stubs | |
 | L2 | Async route without `asyncHandler` | A malformed `/api/arrange` body shut the server down |
 | L3 | Reading or writing JSON stores without `jsonStore` | One corrupt file, then every user's data overwritten |
-| L4 | `Number(lat)` and the like | Missing coordinates became 0,0; a failed venue lookup counted as found |
+| L4 | `Number(lat)` and the like | Missing coordinates became 0,0 |
 | L5 | Dates built in the server's timezone | Calendar events at the wrong hour |
 | L6 | `itinerary.days` instead of `scheduledDays()` | Empty calendar export after an autosave |
 | L7 | Functions nothing calls | About ten dead functions |
@@ -63,13 +63,18 @@ twice; a failed leg vanished when its city also succeeded elsewhere.
 
 ### C4 Saved references still point at something
 After a restore or rebuild, does each id, day or index still exist, and in this city or trip?
-*Past:* a failed arrange put activities back on days that no longer existed.
+When an item is renamed or swapped, everything describing the old one is cleared, even if looking up the
+new one fails.
+*Past:* a failed arrange put activities back on days that no longer existed; a refined activity kept the
+old venue's address and hours.
 
 ### C5 A failure is not an answer
 Outage, timeout and refusal must stay distinct from "none found". They are never cached as a result
 or swallowed, they do not block later calls, and the user can retry.
+A safety check that crashes must refuse, not allow.
 *Past:* a Google outage was cached as "no route"; one failed geocode blocked all later ones; failed
-cities were never offered again; a partial cache entry answered a full lookup.
+cities were never offered again; a partial cache entry answered a full lookup; a crash in the push gate
+let the push through.
 
 ### C6 Nothing is lost or doubled across an `await`
 Re-read shared state after waiting. What happens on a double click or two requests at once?
@@ -106,7 +111,7 @@ Run it on prose, ALL CAPS headings, footers, dates and a missing value.
 ### C13 The fix covers every place with the same problem
 Search for the same pattern and rule, on both server and browser, and say what you searched for.
 *Past:* the travel-day rule was wrong in trip health, Setup and hotels; the coordinate bug survived one
-review in `activities.js`.
+review in `activities.js`, and its first fix brought back stale coordinates.
 
 ### C14 Tests can fail, and touch nothing real
 A new test fails on the old code and runs the live code. It never writes, restores or deletes files a

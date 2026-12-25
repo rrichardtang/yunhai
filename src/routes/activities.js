@@ -125,6 +125,34 @@ async function searchPlaceText(input) {
   }
 }
 
+// The client lays `updates` over the old activity, so whatever described the old venue is sent as
+// blank when Places does not know the new one; leaving it out would keep the old venue's value.
+async function groundRenamedActivity(activity, updates, city, enrich = enrichWithPlaceDetails) {
+  const openingHours = updates.timing?.opening_hours || updates.opening_hours || '';
+  updates.venue_name = updates.venue_name || updates.name;
+  const merged = {
+    ...activity,
+    ...updates,
+    city,
+    price_level: undefined,
+    opening_hours: openingHours,
+    location: {
+      name: updates.venue_name,
+      address: updates.location?.address || '',
+      lat: null,
+      lng: null
+    }
+  };
+  if (activity.timing) merged.timing = { ...activity.timing, ...updates.timing, opening_hours: openingHours };
+  await enrich([merged], city);
+
+  updates.location = merged.location;
+  updates.opening_hours = merged.opening_hours;
+  if (merged.timing) updates.timing = merged.timing;
+  if (Number.isInteger(merged.price_level)) updates.price_level = merged.price_level;
+  else if (updates.price_level == null && activity.price_level != null) updates.price_level = null;
+}
+
 function groundActivityToPlace(activity, place, { cost = null, costType = 'per_person' } = {}) {
   const resolvedCostType = costType === 'per_group' ? 'per_group' : 'per_person';
   if (place) {
@@ -320,20 +348,7 @@ Return ONLY a JSON object containing the fields that should change. Preserve all
       const updatedCity = updates.city || activity.city;
 
       if (updates.name && updates.name !== activity.name && process.env.GOOGLE_MAPS_API_KEY) {
-        const merged = { ...activity, ...updates, city: updatedCity };
-        merged.location = { ...(activity.location || {}), lat: null, lng: null };
-        // Clear the old venue's price level so a post-enrich value is known to come
-        // from Places for the NEW venue, not inherited from the one being replaced.
-        delete merged.price_level;
-        if (activity.timing) merged.timing = { ...activity.timing, ...(updates.timing || {}) };
-        await enrichWithPlaceDetails([merged], updatedCity);
-        if (hasCoords(merged)) {
-          updates.location = merged.location;
-          if (merged.opening_hours) updates.opening_hours = merged.opening_hours;
-          if (merged.timing) updates.timing = merged.timing;
-        }
-        if (Number.isInteger(merged.price_level)) updates.price_level = merged.price_level;
-        else if (updates.price_level == null && activity.price_level != null) updates.price_level = null;
+        await groundRenamedActivity(activity, updates, updatedCity);
       }
 
       const isNewShape = activity.booking !== undefined;
@@ -757,4 +772,4 @@ Return ONLY valid JSON (no markdown fences):
   }));
 }
 
-module.exports = { register, groundActivityToPlace, applyCostShapeToUpdates };
+module.exports = { register, groundActivityToPlace, groundRenamedActivity, applyCostShapeToUpdates };

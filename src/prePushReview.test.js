@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { execFileSync, spawnSync } = require('child_process');
 const { isPushCommand, reviewIsCurrent, checklistProblems } = require('../scripts/prePushReview');
 
 const HEAD = 'a'.repeat(40);
@@ -17,7 +19,10 @@ test('recognises a push however it is written', () => {
     '  git push  ',
     'cd /tmp && git push',
     'npm test; git push',
-    'git fetch origin && git rebase main && git push -u origin hotfix'
+    'git fetch origin && git rebase main && git push -u origin hotfix',
+    '(git push)',
+    'GIT_TRACE=1 git push',
+    'env FOO=1 /usr/bin/git push'
   ]) {
     assert.equal(isPushCommand(command), true, command);
   }
@@ -77,6 +82,7 @@ test('a review is recorded only when every checklist item is answered for this c
   assert.deepEqual(problems(`${reviewed}\nC1: pass - app.js:10\nC2: n/a - no deletes`), []);
   assert.deepEqual(problems(`${reviewed}\nC1: pass - app.js:10`), ['C2 needs exactly one answer']);
   assert.deepEqual(problems(`${reviewed}\nC1: pass\nC2: n/a - none`), ['C1 has no evidence']);
+  assert.deepEqual(problems(`${reviewed}\nC1: pass/fail - x\nC2: n/a - none`), ['C1 needs exactly one answer']);
   assert.deepEqual(problems(`${reviewed}\nC1: fail - app.js:10\nC2: n/a - none`), ['C1 failed: app.js:10']);
   assert.equal(problems(`REVIEWED ${'b'.repeat(8)}\nC1: pass - x\nC2: pass - y`).length, 1);
   assert.equal(problems('').length, 3);
@@ -85,4 +91,56 @@ test('a review is recorded only when every checklist item is answered for this c
 test('the gate sees every item in the real checklist', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', '.claude', 'agent-notes', 'review-checklist.md'), 'utf8');
   assert.equal(checklistProblems(text, `REVIEWED ${HEAD}`, HEAD).length, text.match(/^### /gm).length);
+});
+
+function scratchRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'));
+  const put = (name, body) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), body);
+  };
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe' });
+  const gate = (args, input) => spawnSync('node', ['scripts/prePushReview.js', ...args], { cwd: root, input, encoding: 'utf8' });
+  const commit = () => { git('add', '-A'); git('commit', '-qm', 'x'); };
+
+  for (const name of ['prePushReview.js', 'checkPractices.js']) put(`scripts/${name}`, fs.readFileSync(path.join(__dirname, '..', 'scripts', name)));
+  put('.claude/agent-notes/review-checklist.md', '### C1 Only\n');
+  put('.gitignore', '.claude/pre-push-review.json\n');
+  put('src/server.js', 'const a = 1;\n');
+  git('init', '-q', '-b', 'main');
+  commit();
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const push = () => gate([], JSON.stringify({ tool_input: { command: 'git push' } })).status;
+  return { root, put, git, gate, commit, push };
+}
+
+test('the gate opens only for a clean, reviewed commit, and a crash keeps it shut', () => {
+  const { root, put, gate, commit, push, git } = scratchRepo();
+  assert.equal(gate(['--record', '--docs-only']).status, 1, 'nothing to push');
+  assert.equal(push(), 2, 'unreviewed');
+
+  const sha = git('rev-parse', 'HEAD').toString().trim();
+  assert.equal(gate(['--record'], `REVIEWED ${sha}\nC1: pass - server.js:1`).status, 0);
+  assert.equal(push(), 0, 'reviewed');
+
+  put('src/server.js', 'const a = 2;\n');
+  assert.equal(push(), 2, 'uncommitted code');
+  commit();
+  assert.equal(push(), 2, 'new commit');
+
+  put('scripts/checkPractices.js', 'throw new Error("broken rule");\n');
+  commit();
+  assert.equal(push(), 2, 'crashing lint');
+  fs.rmSync(root, { recursive: true });
+});
+
+test('--docs-only accepts Markdown and refuses code renamed to look like it', () => {
+  const { root, put, git, gate, commit } = scratchRepo();
+  put('docs/é.md', 'x\n');
+  commit();
+  assert.equal(gate(['--record', '--docs-only']).status, 0);
+  git('mv', 'src/server.js', 'src/server.md');
+  commit();
+  assert.equal(gate(['--record', '--docs-only']).status, 1);
+  fs.rmSync(root, { recursive: true });
 });
