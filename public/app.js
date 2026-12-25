@@ -172,8 +172,8 @@ const els = {
   tripHealthBadge: document.getElementById("tripHealthBadge"),
   tripHealthPopover: document.getElementById("tripHealthPopover"),
   tripHealthPopoverStatus: document.getElementById("tripHealthPopoverStatus"),
+  tripHealthPopoverCount: document.getElementById("tripHealthPopoverCount"),
   tripHealthPopoverIssues: document.getElementById("tripHealthPopoverIssues"),
-  tripHealthPopoverTopIssue: document.getElementById("tripHealthPopoverTopIssue"),
   tripHealthPopoverProgress: document.getElementById("tripHealthPopoverProgress"),
 
   bookingChecklist: document.getElementById("bookingChecklist")
@@ -1355,8 +1355,8 @@ function computeTripHealthLocal() {
   return {
     status,
     issues,
+    unresolvedIssues,
     issueCount: unresolvedIssues.length,
-    topIssue: unresolvedIssues[0]?.message || 'No issues detected',
     checklist,
     checklistProgress: { verified: checklistSummary.counts.finalized, total: checklist.length },
     checklistSummary
@@ -2041,8 +2041,8 @@ function renderTripHealthBadge() {
     els.tripHealthBadge.innerHTML = `<i class="ph-bold ph-heartbeat" aria-hidden="true"></i><span class="sr-only">Trip Health: ${esc(state.tripHealth.status)} · ${state.tripHealth.issueCount} issues</span>`;
   }
   if (els.tripHealthPopoverStatus) els.tripHealthPopoverStatus.innerHTML = `<strong>${esc(state.tripHealth.status)}</strong>`;
-  if (els.tripHealthPopoverIssues) els.tripHealthPopoverIssues.textContent = `${state.tripHealth.issueCount} issue${state.tripHealth.issueCount === 1 ? '' : 's'}`;
-  if (els.tripHealthPopoverTopIssue) els.tripHealthPopoverTopIssue.textContent = state.tripHealth.topIssue;
+  if (els.tripHealthPopoverCount) els.tripHealthPopoverCount.textContent = `${state.tripHealth.issueCount} issue${state.tripHealth.issueCount === 1 ? '' : 's'}`;
+  if (els.tripHealthPopoverIssues) els.tripHealthPopoverIssues.innerHTML = state.tripHealth.unresolvedIssues.map((issue) => `<li>${esc(issue.message)}</li>`).join('');
   if (els.tripHealthPopoverProgress) els.tripHealthPopoverProgress.textContent = `${state.tripHealth.checklistProgress.verified} of ${state.tripHealth.checklistProgress.total} items verified`;
 }
 

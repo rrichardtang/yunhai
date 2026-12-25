@@ -2319,3 +2319,4 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `public/app.js`, `planner.html`, `tripHealth.css`: the panel had no place on any page. Its opener, the
   popover's "Open Trip Health" button (it only jumped to Finalize), went with it. Badge and popover stay.
 - Saved verify/dismiss marks (`issueMeta`) are still honoured, so issues dismissed earlier stay dismissed.
+- The badge popover now lists every open issue, scrolling when long, instead of only the first.

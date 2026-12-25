@@ -32,6 +32,9 @@
 }
 .trip-health-popover p { margin: 6px 0; color: #1E293B; }
 .trip-health-popover strong { color: #0F172A; }
+.trip-health-popover ul { margin: 6px 0; padding-left: 18px; max-height: 40vh; overflow-y: auto; }
+.trip-health-popover ul:empty { display: none; }
+.trip-health-popover li { margin: 4px 0; overflow-wrap: anywhere; }
 
 /* GuideMe Booking Checklist — redesigned styles
  *

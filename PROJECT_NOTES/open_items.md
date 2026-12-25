@@ -8,11 +8,11 @@ fake Calendar API only.
 every event once more and deletes the old ones, because old records were keyed by content.
 **Next action:** Connect, sync, edit and remove an activity, sync again, then sync over an hour later.
 
-## [2026-12-25] Only the top Trip Health issue is visible
-**Status:** Pending input
-**Description:** The badge popover shows the issue count and the first issue; nothing lists the rest or lets
-the user dismiss one. The server's three `/api/itinerary/:id/trip-health` routes have no client caller.
-**Next action:** Owner decides: list every issue in the popover, or leave it; keep or delete the routes.
+## [2026-12-25] Trip Health issues cannot be dismissed, and its routes are unused
+**Status:** Deferred
+**Description:** Nothing in the UI sets the verify/dismiss marks (`issueMeta`) that the badge honours. The
+server's three `/api/itinerary/:id/trip-health` routes have no client caller.
+**Next action:** Owner decides whether to add dismissing, and whether to keep the routes.
 
 ## [2026-12-25] Leftovers from the venue lint review
 **Status:** Deferred
