@@ -1281,3 +1281,12 @@ repo and shared across projects.
 reviewer. The gate runs only for Claude sessions; a push from a plain terminal is not checked. It also cannot catch
 its own file failing to load, or a push hidden in a quoted command such as `bash -c` or behind an unusual
 wrapper (`sudo -u bob`, `nice`). It guards against forgetting, not evasion.
+
+## [2026-12-25] Every activity field is classified for a change of venue
+**Decision:** `services/changeVenue.js` lists each activity field as venue fact, venue advice, rebuilt or
+traveller's own. Lint rule L10 refuses a field in none of them; a test proves only the last group survives.
+**Reasoning:** Four review rounds each found another stale field or trigger. Listing what to clear cannot
+show what was forgotten; classifying everything can.
+**Alternatives rejected:** More checklist wording: it had been read and the fields were still missed.
+**Tradeoffs:** Each new field needs one line. L10 sees fields read from a variable named `activity`; fields
+the planner generates are covered by the test. Advice the model does not rewrite is left blank.

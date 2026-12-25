@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCostShapeToUpdates, groundChangedVenue } = require('./routes/activities');
+const { applyCostShapeToUpdates } = require('./routes/activities');
+const { groundChangedVenue, CLASSIFIED_FIELDS, TRAVELLER_FIELDS } = require('./services/changeVenue');
+const { normalizeActivity } = require('./claude');
 
 const nestedActivity = () => ({
   name: 'Fancy Dinner',
@@ -117,12 +119,32 @@ test('a new venue under the same label clears the old one', async () => {
   assert.doesNotMatch(JSON.stringify({ ...swapped, name: '' }), /old|48\.85|2\.35|18:00/i);
 });
 
+test('nothing but the traveller\'s own fields survives a change of venue', async () => {
+  const generated = Object.keys(normalizeActivity({ name: 'x' }));
+  assert.deepEqual(generated.filter((field) => !CLASSIFIED_FIELDS.has(field)), [], 'classify these in changeVenue.js');
+
+  const everyField = Object.fromEntries([...CLASSIFIED_FIELDS].map((field) => [field, 'STALE']));
+  const old = { ...everyField, timing: { opening_hours: 'STALE' }, location: { name: 'STALE', address: 'STALE', lat: 1, lng: 2 } };
+  const swapped = await refine(old, { venue_name: 'New Cafe' }, async () => {});
+  const stale = Object.keys(swapped).filter((field) => JSON.stringify(swapped[field])?.includes('STALE'));
+  // The refine route rebuilds the booking fields after this step.
+  assert.deepEqual(stale.sort(), [...TRAVELLER_FIELDS, 'booking', 'booking_type', 'booking_links'].sort());
+});
+
+test('advice written for the new venue is kept', async () => {
+  const swapped = await refine(oldVenue, { venue_name: 'New Cafe', insider_tips: 'Sit outside' }, async () => {});
+  assert.equal(swapped.insider_tips, 'Sit outside');
+  assert.equal(swapped.pitfall, '');
+});
+
 test('a venue the model removed stays removed', async () => {
   for (const venue_name of [null, '']) {
     const walk = await refine(oldVenue, { name: 'Free sunset walk', venue_name }, async ([a]) => assert.equal(a.venue_name, null));
     assert.equal(walk.venue_name, null);
     assert.equal(walk.place_id, null);
   }
+  const sameText = { ...oldVenue, venue_name: oldVenue.name };
+  assert.equal((await refine(sameText, { venue_name: null }, async () => {})).place_id, null);
 });
 
 test('a new label for the same venue keeps its details and skips the lookup', async () => {

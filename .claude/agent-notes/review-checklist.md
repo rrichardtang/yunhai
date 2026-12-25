@@ -23,6 +23,8 @@ Checked on every Edit/Write, in `npm test`, and across the repo before every pus
 | L6 | `itinerary.days` instead of `scheduledDays()` | Empty calendar export after an autosave |
 | L7 | Functions nothing calls | About ten dead functions |
 | L8 | Modules only tests load | Tests passed against copies of the live code |
+| L9 | Judging a venue change by the label, or treating a null venue as missing | A restaurant swap kept the old address; a walk got a bar's hours |
+| L10 | An activity field not classified in `services/changeVenue.js` | The old venue's photo, Maps link and tips stayed after a swap |
 
 ## Judgement (felix answers each one)
 
@@ -65,9 +67,10 @@ twice; a failed leg vanished when its city also succeeded elsewhere.
 After a restore or rebuild, does each id, day or index still exist, and in this city or trip?
 When an item is renamed or swapped, list every field that describes the old one and clear them together,
 even if looking up the new one fails. Decide that it changed from the field that identifies it
-(`venue_name`), not from its label, and treat an explicit null as an answer.
+(`venue_name`), not from its label, and treat an explicit null as an answer. For activities, L9 and L10
+cover this; ask it of every other record that can be swapped (cities, hotels, flights).
 *Past:* a failed arrange put activities back on days that no longer existed; a refined activity kept the
-old venue's address, hours, photo and Maps link, first when the lookup failed, then when only the
+old venue's address, hours, photo, Maps link and tips, first when the lookup failed, then when only the
 label stayed the same.
 
 ### C5 A failure is not an answer

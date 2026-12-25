@@ -54,6 +54,11 @@ const RULES = [
     id: 'L6', files: SERVER_CODE, except: /^src\/(services\/scheduledDays|itineraryStore|routes\/itinerary)\.js$/,
     pattern: /\bitinerary\??\.days\b(?!\??\.length)|\{[^}]*\bdays\b[^}]*\}\s*=\s*itinerary\b/,
     fix: 'Autosave stores days without activities. Read scheduledDays(itinerary) instead.'
+  },
+  {
+    id: 'L9', files: APP_CODE, except: /^src\/services\/changeVenue\.js$/,
+    pattern: /\b(updates|suggested|refined|replacement)\??\.(name\s*[!=]==|venue_name\s*(\|\||\?\?|[!=]==))/,
+    fix: 'A label does not say whether the venue changed, and a null venue is an answer. Use venueAfter() in services/changeVenue.js.'
   }
 ];
 
@@ -92,6 +97,20 @@ function deadFunctions(sources) {
     })));
 }
 
+// A field nobody classified is how an old venue's photo, then its tips, survived a change of venue.
+function unclassifiedFields(sources, root) {
+  const used = sources
+    .filter(({ file }) => APP_CODE.test(pathInRepo(file, root)))
+    .flatMap(({ file, text }) => [...text.matchAll(/\b(?:a|[a-z]+A)ctivity\)?\??\.(\w+)\b(?!\s*\()/g)]
+      .map((m) => ({ file, text: m[1], line: lineOf(text, m.index) })));
+  if (!used.length) return [];
+  const { CLASSIFIED_FIELDS } = require(path.join(root, 'src', 'services', 'changeVenue.js'));
+  return used.filter(({ text }) => !CLASSIFIED_FIELDS.has(text)).map((field) => ({
+    ...field, id: 'L10',
+    fix: 'New activity field: say in services/changeVenue.js what happens to it when the venue changes.'
+  }));
+}
+
 function testOnlyModules(sources, root) {
   const production = sources.filter(({ file }) => !TEST_FILE.test(file));
   const required = new Set(production.flatMap(({ file, text }) => [...text.matchAll(/require\('(\.[^']+)'\)/g)]
@@ -110,7 +129,8 @@ function repoViolations(root = ROOT) {
   return [
     ...sources.flatMap(({ file }) => violations(file, root)),
     ...deadFunctions(sources),
-    ...testOnlyModules(sources, root)
+    ...testOnlyModules(sources, root),
+    ...unclassifiedFields(sources, root)
   ];
 }
 

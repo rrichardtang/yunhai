@@ -58,6 +58,14 @@ const PAST_BUGS = {
   L6: {
     bugs: ['for (const day of itinerary.days) {', 'const { days, cities } = itinerary;'],
     fine: ['for (const day of scheduledDays(itinerary)) {', 'if (!itinerary.days?.length) return;']
+  },
+  L9: {
+    bugs: [
+      'if (updates.name && updates.name !== activity.name) {',
+      'const venueName = suggested.venue_name ?? (activity.venue_name ? suggested.name : null);',
+      'const searchName = updates.venue_name || activity.venue_name || updatedName;'
+    ],
+    fine: ['const updatedName = updates.name || activity.name;', 'const searchName = venueAfter(activity, updates) || updatedName;']
   }
 };
 
@@ -82,6 +90,13 @@ test('finds functions nothing calls and modules only tests load', () => {
   write('repo/src/copy.js', 'function copied() {}\nmodule.exports = { copied };\n');
   write('repo/src/copy.test.js', "const { copied } = require('./copy');\ncopied();\n");
   assert.deepEqual(repoViolations(root).map((v) => `${v.id} ${v.text}`), ['L7 orphan', 'L8 copy.js']);
+});
+
+test('an activity field nobody classified is reported', () => {
+  const root = path.join(dir, 'fields');
+  write('fields/src/services/changeVenue.js', "module.exports = { CLASSIFIED_FIELDS: new Set(['name']) };\n");
+  write('fields/src/server.js', "require('./services/changeVenue');\nconsole.log(activity.name, activity?.chef_name, activity.toString());\n");
+  assert.deepEqual(repoViolations(root).map((v) => `${v.id} ${v.text}`), ['L10 chef_name']);
 });
 
 test('the repo it guards currently passes it', () => {

@@ -17,6 +17,7 @@ const { schedule } = require('../services/arrangeScheduler');
 const { buildCityTravelTiming } = require('../services/distanceMatrix');
 const arrangeTelemetry = require('../services/arrangeTelemetry');
 const { extractText, tryParseJsonObject } = require('../services/llmJson');
+const { venueAfter, groundChangedVenue, VENUE_ADVICE } = require('../services/changeVenue');
 const { enrichWithPlaceDetails, hasCoords, formatOpeningHoursFromPlaces, PRICE_LEVEL_MAP } = require('../services/placesEnrich');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { debugLog } = require('../services/debugLog');
@@ -123,63 +124,6 @@ async function searchPlaceText(input) {
     debugLog('places-resolve', `exception input="${input}" error=${err.message}`);
     return { error: 'lookup_failed' };
   }
-}
-
-// Everything on an activity that describes its venue rather than the traveller's plan. The client lays
-// `updates` over the old activity, so a field left out of `updates` keeps the old venue's value.
-const BLANK_VENUE = {
-  place_id: null,
-  imageUrl: '',
-  price_level: null,
-  google_rating: null,
-  opening_hours: '',
-  place_lat: null,
-  place_lng: null,
-  start_location: '',
-  end_location: '',
-  start_latitude: null,
-  start_longitude: null,
-  end_latitude: null,
-  end_longitude: null
-};
-
-// venue_name identifies the place and name is only a label, so an answer about the venue wins, even
-// "none": an activity without a venue must not be given a business's hours. With no answer, a new
-// label on an activity that has a venue is taken as the new place.
-function venueAfter(activity, updates) {
-  if ('venue_name' in updates) return updates.venue_name || null;
-  const renamed = updates.name && updates.name !== activity.name;
-  return renamed && activity.venue_name ? updates.name : activity.venue_name || null;
-}
-
-async function groundChangedVenue(activity, updates, city, enrich = enrichWithPlaceDetails) {
-  const suggested = { ...updates };
-  const venueName = venueAfter(activity, suggested);
-  const place = venueName || suggested.name || activity.name;
-  if (place === (activity.venue_name || activity.name)) return;
-  const openingHours = suggested.timing?.opening_hours || suggested.opening_hours || '';
-
-  for (const [field, blank] of Object.entries(BLANK_VENUE)) {
-    if (field in activity || field in suggested) updates[field] = blank;
-  }
-  Object.assign(updates, {
-    venue_name: venueName,
-    opening_hours: openingHours,
-    location: {
-      name: place,
-      address: suggested.location?.address || suggested.start_location || '',
-      lat: null,
-      lng: null
-    }
-  });
-  if (activity.timing) updates.timing = { ...activity.timing, ...suggested.timing, opening_hours: openingHours };
-
-  const venue = { ...activity, ...updates, city };
-  await enrich([venue], city);
-  for (const field of ['location', 'opening_hours', 'imageUrl', 'price_level']) {
-    if (field in venue) updates[field] = venue[field];
-  }
-  updates.price_level ??= suggested.price_level ?? null;
 }
 
 function groundActivityToPlace(activity, place, { cost = null, costType = 'per_person' } = {}) {
@@ -360,12 +304,12 @@ Return ONLY valid JSON (no markdown fences): a single activity object matching t
 Current activity: ${JSON.stringify(activity)}
 Traveler's note: "${note}"${braveBlock}${budgetClause}${memBlock}
 
-Return ONLY a JSON object containing the fields that should change. Preserve all field names from the current activity. If the traveler names a specific place, the "name" field must include it verbatim.`;
+Return ONLY a JSON object containing the fields that should change. Preserve all field names from the current activity. If the traveler names a specific place, the "name" field must include it verbatim. If the venue changes, also return "venue_name" (null when the new activity has no specific venue) and write these for the new one: ${VENUE_ADVICE.join(', ')}.`;
 
       const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
       const response = await openai.chat.completions.create({
         model: ACTIVITY_REFINE_MODEL,
-        max_completion_tokens: 500,
+        max_completion_tokens: 900,
         response_format: { type: 'json_object' },
         messages: [{ role: 'user', content: userContent }]
       });
@@ -799,4 +743,4 @@ Return ONLY valid JSON (no markdown fences):
   }));
 }
 
-module.exports = { register, groundActivityToPlace, groundChangedVenue, applyCostShapeToUpdates };
+module.exports = { register, groundActivityToPlace, applyCostShapeToUpdates };

@@ -64,6 +64,7 @@ TravelPlannerAgent is a full-stack AI travel itinerary builder: an Express.js ba
 - **`braveSearch.js` / `braveRetrieval.js`** — Brave web search with task-based routing: `planning`, `chat_concierge`, `entity_enrichment`. Non-live queries (rewrites, summarization) are filtered out to preserve the 2000/month free quota.
 - **`calendarSync.js`** — Google Calendar OAuth 2.0, one-way export only. Access tokens are refreshed on demand; a revoked grant disconnects the user. `syncItems()` mirrors the trip: one event per activity ID, updated in place, deleted when the activity leaves the trip. Times are built in the city's timezone (`@photostructure/tz-lookup` from city coordinates).
 - **`services/scheduledDays.js`** — What happens on which day, for calendar export, ICS and trip health. Use it instead of `itinerary.days[].activities`: autosave stores `days` without activities, so `placements` is the source of truth.
+- **`services/changeVenue.js`** — The one place that decides whether a refined activity moved to another venue, and what happens to each activity field when it does. A new activity field must be added to one of its lists.
 - **`emailForwarding.js`** — Deterministic per-user forwarding address (hashed userId). Webhook ingest parses email subject/body for flight/hotel/car confirmations via regex heuristics.
 
 ### Frontend (`public/`)
@@ -121,7 +122,7 @@ the next one.
 
 It is enforced twice:
 
-- `scripts/checkPractices.js` holds the rules a machine can check (L1–L8). It runs as a PostToolUse hook
+- `scripts/checkPractices.js` holds the rules a machine can check (L1–L10). It runs as a PostToolUse hook
   on every Edit/Write, across the repo in `npm test`, and again before a push. By hand:
   `node scripts/checkPractices.js --all`. Files changed through Bash skip the first of these.
 - `scripts/prePushReview.js` runs as a PreToolUse hook on Bash and blocks `git push` until those rules

@@ -2288,14 +2288,15 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - Added `@photostructure/tz-lookup`. Suite 309 to 318 tests, all passing; Google was faked.
 
 ## [2026-12-25] Review checklist: lint rules and felix's push gate
-- `.claude/agent-notes/review-checklist.md` (new): 8 automatic rules and 14 judgement items, each from a
+- `.claude/agent-notes/review-checklist.md` (new): 10 automatic rules and 14 judgement items, each from a
   bug that reached the repo. `felix.md` and `bob.md` (new) point both agents to it.
-- `scripts/checkPractices.js`: rules L1-L8, on every Edit/Write, in `npm test` and before a push. Run on
+- `scripts/checkPractices.js`: rules L1-L10, on every Edit/Write, in `npm test` and before a push. Run on
   the code from before the review they report 74 places; on the current code, none.
 - `scripts/prePushReview.js`: `--record` now needs felix's answer to every item for the exact commit;
   `--docs-only` accepts Markdown-only pushes.
 - A refined activity that changes venue no longer keeps the old venue's address, opening hours, price
-  level, photo or Maps link, and is looked up under its new name (`groundChangedVenue` in `src/routes/activities.js`).
+  level, photo, Maps link or tips, and is looked up under its new name (`src/services/changeVenue.js`, new). The
+  refine prompt asks for new advice text when the venue changes.
 - The gate refuses uncommitted code and refuses the push if it crashes.
 - Fixed what the rules found: 11 async routes were missing `asyncHandler`;
   coordinate parsing now lives in `toCoords` (`services/geo.js`); `.ics` times no longer pass through the
