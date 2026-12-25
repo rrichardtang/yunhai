@@ -80,7 +80,7 @@ or swallowed, they do not block later calls, and the user can retry.
 A safety check that crashes must refuse, not allow.
 *Past:* a Google outage was cached as "no route"; one failed geocode blocked all later ones; failed
 cities were never offered again; a partial cache entry answered a full lookup; a crash in the push gate
-let the push through.
+let the push through; a dropped request emptied the My Trips list.
 
 ### C6 Nothing is lost or doubled across an `await`
 Re-read shared state after waiting. What happens on a double click or two requests at once?

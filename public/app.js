@@ -7800,7 +7800,7 @@ async function fetchSavedItineraries() {
     const data = await res.json();
     state.savedItineraries = Array.isArray(data?.itineraries) ? data.itineraries : [];
   } catch {
-    state.savedItineraries = [];
+    // Offline: keep the last list, or My Trips would look empty.
   }
 }
 
@@ -8891,7 +8891,8 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
   const resumeBtn = listEl.querySelector('[data-resume-draft]');
   if (resumeBtn && snapshot) {
     resumeBtn.addEventListener('click', () => {
-      hydrateFromSnapshot(snapshot);
+      const latestSnapshot = getSnapshot() || snapshot;
+      hydrateFromSnapshot(latestSnapshot);
       onPick?.();
     });
   }

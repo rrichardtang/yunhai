@@ -2306,12 +2306,13 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `src/middleware/userLlmLimit.js` (new): chat, arrange, refine and replace run 4 at a time per user; the
   rest wait, and a waiting request whose client left is dropped. `createSemaphore` in `llmSemaphore.js`
   now backs both limits.
-- `.claude/settings.json`: the gate runs from any folder, and a gate file that cannot start blocks Bash.
+- `.claude/settings.json`: the gate and the after-edit lint run from any folder, and a gate file that cannot start blocks Bash.
 
 ## [2026-12-25] My Trips moves to the top of Setup and shows the 3 newest
 - `public/planner.html`, `public/app.js`: panel and Welcome back popup list 3 saved trips; the rest are
   behind "Show N older trips". Storage still keeps 50. The panel now refreshes after a save.
 - Deleting a trip no longer closes a different open trip, and a deleted trip no longer comes back as a draft.
+- A dropped trip-list request keeps the last list, and Resume opens the draft as last saved.
 - Removed `renderSavedItineraries`, a duplicate list that had no place on any page.
 - Checked in Chromium with fake sign-in, against the previous version too.
 

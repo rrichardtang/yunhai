@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/checkPractices.js"
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/checkPractices.js\""
           }
         ]
       }
