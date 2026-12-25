@@ -73,7 +73,7 @@ const CODE_LABEL = /\b(?:confirmation|booking|reservation|reference|record locat
 
 function parseConfirmationCode(text) {
   const candidates = [...text.matchAll(CODE_LABEL)].map((m) => m[1]);
-  return candidates.find((c) => /\d/.test(c)) || candidates.find((c) => c === c.toUpperCase()) || '';
+  return candidates.find((c) => /\d/.test(c)) || candidates.findLast((c) => c === c.toUpperCase()) || '';
 }
 
 function parseBookingEmail({ subject = '', text = '', html = '' } = {}) {

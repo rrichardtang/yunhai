@@ -2195,7 +2195,6 @@ async function goToNextStep(fromStep = state.step) {
       showErrorBanner('Please validate all locations before planning your trip.');
       return;
     }
-    clearSnapshot();
     if (!citiesToRegenerate) clearPlannedResultsKeepSetup();
     setPlanningLoading(true, (citiesToRegenerate || state.cities).length);
     try { await planTrip(citiesToRegenerate, lockedByCity); }
@@ -5381,7 +5380,7 @@ function getPlacementTimeRange(activity, placementOverride = null) {
   if (Number.isFinite(serverEnd) && serverEnd > startMinutes) {
     return { startMinutes, endMinutes: serverEnd };
   }
-  const durationMinutes = Math.max(30, actDurationHours(activity) * 60);
+  const durationMinutes = Math.max(30, Math.round(actDurationHours(activity) * 60));
   return {
     startMinutes,
     endMinutes: startMinutes + durationMinutes
@@ -6697,7 +6696,11 @@ async function autoArrangeActiveCity(opts = {}) {
     state.arrangeUnplaced[activeCity] = unplacedItems;
     state.arrangedSignatures[activeCity] = cityDayKey(activeDays, activeCity);
   } catch (e) {
-    state.placements = placementsBefore;
+    // A placement on a day the trip no longer has would show in neither a column nor staging.
+    const liveDayIds = new Set(state.days.map((d) => d.id));
+    allApprovedInCity.forEach(({ id }) => {
+      if (liveDayIds.has(placementsBefore[id]?.dayId)) state.placements[id] = placementsBefore[id];
+    });
     showErrorBanner(e?.message || 'Failed to arrange activities.');
   }
 
@@ -8070,6 +8073,7 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
     throw new Error(msg);
   }
 
+  clearSnapshot();
   if (regenSet) {
     const lockedIds = new Set(Object.values(lockedByCity).flat().map((a) => a.id));
     const removedIds = new Set(
@@ -8104,7 +8108,7 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
   let buffer = '';
   let completedCities = 0;
   let stepsDone = 0;
-  const unfinishedCities = new Set(cities.map((c) => c.name));
+  const unfinishedCities = cities.map((c) => c.name);
 
   // Cities are planned in parallel and each takes minutes, so completed-city
   // count alone leaves the bar frozen. Count the four observable steps per city
@@ -8178,7 +8182,8 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
       renderActivities();
 
       completedCities += 1;
-      unfinishedCities.delete(evt.city);
+      const finished = unfinishedCities.indexOf(evt.city);
+      if (finished !== -1) unfinishedCities.splice(finished, 1);
       cityPhase.delete(evt.city);
       advance();
     }
@@ -8211,12 +8216,12 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
     const planned = step1Snapshot();
     state.lastPlannedFingerprint = JSON.stringify({
       ...planned,
-      cities: planned.cities.filter((c) => !unfinishedCities.has(c.name))
+      cities: planned.cities.filter((c) => !unfinishedCities.includes(c.name))
     });
   }
 
-  if (unfinishedCities.size) {
-    const names = [...unfinishedCities].map((name) => truncateLocation(name, 40)).join(' or ');
+  if (unfinishedCities.length) {
+    const names = [...new Set(unfinishedCities)].map((name) => truncateLocation(name, 40)).join(' or ');
     showErrorBanner(`Couldn't plan ${names}. The rest of your trip is ready — go back to Setup to retry.`);
   }
 
