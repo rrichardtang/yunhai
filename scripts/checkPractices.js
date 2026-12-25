@@ -57,7 +57,7 @@ const RULES = [
   },
   {
     id: 'L9', files: APP_CODE, except: /^src\/services\/changeVenue\.js$/,
-    pattern: /\b(updates|suggested|refined|replacement)\??\.(name\s*[!=]==|venue_name\s*(\|\||\?\?|[!=]==))/,
+    pattern: /\.name\s*[!=]==\s*(activity|original|a)\??\.name\b|\.venue_name\s*(\|\||\?\?|[!=]==)\s*\(?(activity|original|a)\??\.venue_name\b/,
     fix: 'A label does not say whether the venue changed, and a null venue is an answer. Use venueAfter() in services/changeVenue.js.'
   }
 ];
@@ -97,12 +97,15 @@ function deadFunctions(sources) {
     })));
 }
 
+// `lastActivity.timestamp`, `activity.js` and calls such as `activity.toString()` are not activity fields.
+const ACTIVITY_FIELD = /\b(?:a|(?!last|recent)[a-z]+A)ctivity\)?\??\.(?!js\b|length\b)(\w+)\b(?!\s*\()/g;
+
 // A field nobody classified is how an old venue's photo, then its tips, survived a change of venue.
 function unclassifiedFields(sources, root) {
   const used = sources
     .filter(({ file }) => APP_CODE.test(pathInRepo(file, root)))
-    .flatMap(({ file, text }) => [...text.matchAll(/\b(?:a|[a-z]+A)ctivity\)?\??\.(\w+)\b(?!\s*\()/g)]
-      .map((m) => ({ file, text: m[1], line: lineOf(text, m.index) })));
+    .flatMap(({ file, text }) => text.split('\n').flatMap((line, i) => (COMMENT.test(line) ? [] : [...line.matchAll(ACTIVITY_FIELD)])
+      .map(([, field]) => ({ file, text: field, line: i + 1 }))));
   if (!used.length) return [];
   const { CLASSIFIED_FIELDS } = require(path.join(root, 'src', 'services', 'changeVenue.js'));
   return used.filter(({ text }) => !CLASSIFIED_FIELDS.has(text)).map((field) => ({

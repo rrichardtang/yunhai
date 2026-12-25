@@ -24,18 +24,19 @@ const BLANK_VENUE = {
 const VENUE_ADVICE = ['why_it_fits', 'pitfall', 'booking_advice', 'insider_tips', 'smarter_alternative'];
 // Worked out below, or by the refine route for the booking fields.
 const REBUILT_FIELDS = ['venue_name', 'location', 'timing', 'booking', 'booking_type', 'booking_links'];
-// The traveller's plan and bookings, which a new venue does not change.
-const TRAVELLER_FIELDS = [
+// The traveller's plan and bookings, plus cost, type and duration, where a blank would be worse than the
+// old value. The refine prompt asks for a new cost.
+const KEPT_FIELDS = [
   'id', 'name', 'city', 'type', 'tags', 'experience', 'dedicated_time_block',
   'time', 'suggested_time', 'scheduled_date', 'duration', 'duration_hours',
   'cost', 'cost_type', 'estimated_cost_usd', 'bookingRef', 'confirmationCode',
   'hotel_location', 'hotel_latitude', 'hotel_longitude'
 ];
-const CLASSIFIED_FIELDS = new Set([...Object.keys(BLANK_VENUE), ...VENUE_ADVICE, ...REBUILT_FIELDS, ...TRAVELLER_FIELDS]);
+const CLASSIFIED_FIELDS = new Set([...Object.keys(BLANK_VENUE), ...VENUE_ADVICE, ...REBUILT_FIELDS, ...KEPT_FIELDS]);
 
 // venue_name identifies the place and name is only a label, so an answer about the venue wins, even
-// "none": an activity without a venue must not be given a business's hours. With no answer, a new
-// label on an activity that has a venue is taken as the new place.
+// "none": an activity without a venue must not be given a business's hours. The refine prompt asks for
+// venue_name with every new name; if the model leaves it out, the new label is taken as the new place.
 function venueAfter(activity, updates) {
   if ('venue_name' in updates) return updates.venue_name || null;
   const renamed = updates.name && updates.name !== activity.name;
@@ -75,4 +76,4 @@ async function groundChangedVenue(activity, updates, city, enrich = enrichWithPl
   updates.price_level ??= suggested.price_level ?? null;
 }
 
-module.exports = { venueAfter, groundChangedVenue, VENUE_ADVICE, TRAVELLER_FIELDS, CLASSIFIED_FIELDS };
+module.exports = { venueAfter, groundChangedVenue, VENUE_ADVICE, KEPT_FIELDS, CLASSIFIED_FIELDS };

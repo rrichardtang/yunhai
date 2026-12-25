@@ -6,6 +6,7 @@ const path = require('path');
 const { violations, repoViolations } = require('../scripts/checkPractices');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'practices-'));
+test.after(() => fs.rmSync(dir, { recursive: true }));
 const write = (name, body) => {
   const file = path.join(dir, name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -65,7 +66,13 @@ const PAST_BUGS = {
       'const venueName = suggested.venue_name ?? (activity.venue_name ? suggested.name : null);',
       'const searchName = updates.venue_name || activity.venue_name || updatedName;'
     ],
-    fine: ['const updatedName = updates.name || activity.name;', 'const searchName = venueAfter(activity, updates) || updatedName;']
+    fine: [
+      'const query = replacement.venue_name || replacement.name;',
+      'const venue = activity.venue_name || activity.name;',
+      'if (updates.name !== undefined) city.name = updates.name;',
+      'const updatedName = updates.name || activity.name;',
+      'const searchName = venueAfter(activity, updates) || updatedName;'
+    ]
   }
 };
 
@@ -95,7 +102,7 @@ test('finds functions nothing calls and modules only tests load', () => {
 test('an activity field nobody classified is reported', () => {
   const root = path.join(dir, 'fields');
   write('fields/src/services/changeVenue.js', "module.exports = { CLASSIFIED_FIELDS: new Set(['name']) };\n");
-  write('fields/src/server.js', "require('./services/changeVenue');\nconsole.log(activity.name, activity?.chef_name, activity.toString());\n");
+  write('fields/src/server.js', "require('./services/changeVenue');\nconsole.log(activity.name, linkedActivity?.chef_name, activity.toString());\n// activity.old_note\nconsole.log(session.lastActivity.timestamp, recentActivity.length);\n");
   assert.deepEqual(repoViolations(root).map((v) => `${v.id} ${v.text}`), ['L10 chef_name']);
 });
 

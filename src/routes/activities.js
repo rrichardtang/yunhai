@@ -304,7 +304,7 @@ Return ONLY valid JSON (no markdown fences): a single activity object matching t
 Current activity: ${JSON.stringify(activity)}
 Traveler's note: "${note}"${braveBlock}${budgetClause}${memBlock}
 
-Return ONLY a JSON object containing the fields that should change. Preserve all field names from the current activity. If the traveler names a specific place, the "name" field must include it verbatim. If the venue changes, also return "venue_name" (null when the new activity has no specific venue) and write these for the new one: ${VENUE_ADVICE.join(', ')}.`;
+Return ONLY a JSON object containing the fields that should change. Preserve all field names from the current activity. If the traveler names a specific place, the "name" field must include it verbatim. Whenever you return a new "name", also return "venue_name": the current value copied exactly if the place is the same, the new place if it changed, or null if the activity no longer has a specific venue. If the place changed, also return estimated_cost_usd and write these for the new one: ${VENUE_ADVICE.join(', ')}.`;
 
       const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
       const response = await openai.chat.completions.create({

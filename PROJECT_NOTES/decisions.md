@@ -1284,7 +1284,7 @@ wrapper (`sudo -u bob`, `nice`). It guards against forgetting, not evasion.
 
 ## [2026-12-25] Every activity field is classified for a change of venue
 **Decision:** `services/changeVenue.js` lists each activity field as venue fact, venue advice, rebuilt or
-traveller's own. Lint rule L10 refuses a field in none of them; a test proves only the last group survives.
+kept. Lint rule L10 refuses a field in none of them; a test proves only the last group survives.
 **Reasoning:** Four review rounds each found another stale field or trigger. Listing what to clear cannot
 show what was forgotten; classifying everything can.
 **Alternatives rejected:** More checklist wording: it had been read and the fields were still missed.

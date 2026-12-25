@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { applyCostShapeToUpdates } = require('./routes/activities');
-const { groundChangedVenue, CLASSIFIED_FIELDS, TRAVELLER_FIELDS } = require('./services/changeVenue');
+const { groundChangedVenue, CLASSIFIED_FIELDS, KEPT_FIELDS } = require('./services/changeVenue');
 const { normalizeActivity } = require('./claude');
 
 const nestedActivity = () => ({
@@ -119,7 +119,7 @@ test('a new venue under the same label clears the old one', async () => {
   assert.doesNotMatch(JSON.stringify({ ...swapped, name: '' }), /old|48\.85|2\.35|18:00/i);
 });
 
-test('nothing but the traveller\'s own fields survives a change of venue', async () => {
+test('only the fields listed as kept survive a change of venue', async () => {
   const generated = Object.keys(normalizeActivity({ name: 'x' }));
   assert.deepEqual(generated.filter((field) => !CLASSIFIED_FIELDS.has(field)), [], 'classify these in changeVenue.js');
 
@@ -128,7 +128,7 @@ test('nothing but the traveller\'s own fields survives a change of venue', async
   const swapped = await refine(old, { venue_name: 'New Cafe' }, async () => {});
   const stale = Object.keys(swapped).filter((field) => JSON.stringify(swapped[field])?.includes('STALE'));
   // The refine route rebuilds the booking fields after this step.
-  assert.deepEqual(stale.sort(), [...TRAVELLER_FIELDS, 'booking', 'booking_type', 'booking_links'].sort());
+  assert.deepEqual(stale.sort(), [...KEPT_FIELDS, 'booking', 'booking_type', 'booking_links'].sort());
 });
 
 test('advice written for the new venue is kept', async () => {

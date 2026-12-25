@@ -68,7 +68,8 @@ After a restore or rebuild, does each id, day or index still exist, and in this 
 When an item is renamed or swapped, list every field that describes the old one and clear them together,
 even if looking up the new one fails. Decide that it changed from the field that identifies it
 (`venue_name`), not from its label, and treat an explicit null as an answer. For activities, L9 and L10
-cover this; ask it of every other record that can be swapped (cities, hotels, flights).
+cover this; ask it of every other record that can be swapped (cities, hotels, flights). When a prompt
+says when to return a field, the code must read a missing field the same way.
 *Past:* a failed arrange put activities back on days that no longer existed; a refined activity kept the
 old venue's address, hours, photo, Maps link and tips, first when the lookup failed, then when only the
 label stayed the same.
