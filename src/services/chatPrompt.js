@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { observe } = require('../memory');
+const { stripCodeFences } = require('./llmJson');
 
 const WEBSITE_GUIDE = fs.readFileSync(path.join(__dirname, 'websiteGuide.md'), 'utf8');
 
@@ -126,7 +127,7 @@ Only include signals when the user clearly states something personal. Omit if em
 function parseChatResponse(raw) {
   const fallback = { reply: raw || 'Sorry, I couldn\'t process that.', signals: [] };
   try {
-    const stripped = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    const stripped = stripCodeFences(raw);
     const parsed = JSON.parse(stripped);
     if (typeof parsed.reply !== 'string') return fallback;
     return { reply: parsed.reply, signals: Array.isArray(parsed.signals) ? parsed.signals : [] };

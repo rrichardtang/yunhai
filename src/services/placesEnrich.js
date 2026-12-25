@@ -256,10 +256,10 @@ async function enrichWithPlaceDetails(activities, cityName, cityCenter = null, o
     const cached = placesCache.get(lookupName, cityName);
     // Entries written before photo support lack the key entirely. Without this the
     // 90-day cache would serve permanently photo-less hits for every known venue.
-    // A minimal entry carries no photoName by design and is complete as it stands.
-    const cacheCoversPhotos = cached
-      && (cached.minimal || Object.prototype.hasOwnProperty.call(cached, 'photoName'));
-    if (hasUsefulDetails(cached) && hasLocation(cached) && cacheCoversPhotos) {
+    // A minimal entry holds coordinates only, so it can satisfy only a minimal lookup.
+    const cacheCoversRequest = cached
+      && (cached.minimal ? minimal : Object.prototype.hasOwnProperty.call(cached, 'photoName'));
+    if (hasUsefulDetails(cached) && hasLocation(cached) && cacheCoversRequest) {
       const cLat = Number(cached.location?.latitude);
       const cLng = Number(cached.location?.longitude);
       if (cityCenter && Number.isFinite(cLat) && Number.isFinite(cLng)
@@ -283,7 +283,8 @@ async function enrichWithPlaceDetails(activities, cityName, cityCenter = null, o
       applyDetails(activity, details);
       // Aliasing under Google's own name means the next run resolves any phrasing
       // it already knows — the cache learns the synonyms instead of us guessing.
-      placesCache.set(lookupName, cityName, details, [details.displayName].filter(Boolean));
+      // Not for a minimal result, which would overwrite the full entry under that name.
+      placesCache.set(lookupName, cityName, details, minimal ? [] : [details.displayName].filter(Boolean));
     } else if (hasUsefulDetails(cached)) {
       report(activity, 'resolved', cached);
       applyDetails(activity, cached);
@@ -309,6 +310,7 @@ async function enrichWithPlaceDetails(activities, cityName, cityCenter = null, o
 
 module.exports = {
   enrichWithPlaceDetails,
+  hasCoords,
   isFoodActivity,
   isVenueActivity,
   formatOpeningHoursFromPlaces,

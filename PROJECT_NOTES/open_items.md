@@ -1,5 +1,41 @@
 # Open Items
 
+## [2026-12-25] Google Calendar sync: expiring tokens, duplicate events, server timezone
+**Status:** Pending input (product decision)
+**Description:** Found by reading the code, not run against Google. (1) `refreshToken` is stored
+(`src/routes/calendar.js`) but nothing uses it, so sync should stop working about an hour after
+connecting. (2) The sync fingerprint includes title, time and metadata mode, so an edited activity
+is exported as a new event and the old one stays. (3) Event times are built in the server's
+timezone, not the city's.
+**Context:** Codebase review, changelog [2026-12-25]. All three change behaviour, so left alone.
+**Next action:** Confirm on a keyed environment, then fix (1) first.
+
+## [2026-12-25] Server trip health flags transfer days as overlaps
+**Status:** Pending input
+**Description:** `src/tripHealth.js` reports two cities that share a transfer day as a conflict. The
+planner UI uses its own `computeTripHealthLocal`, so this shows only in
+`/api/itinerary/:id/trip-health` and the summary email.
+**Context:** Reproduced during the review of [2026-12-25].
+**Next action:** Decide whether a shared day is a conflict; ideally move both to one shared module.
+
+## [2026-12-25] Chat, arrange, refine and replace bypass the LLM semaphore
+**Status:** Pending input
+**Description:** CLAUDE.md claimed all LLM calls share the cap of 10; only `/api/plan` and memory
+reconciliation acquire a slot. The doc now matches the code.
+**Context:** Capping the rest would make chat wait behind long city plans, so it is a product call.
+**Next action:** Decide whether interactive calls need their own cap.
+
+## [2026-12-25] Smaller review findings, not changed
+**Status:** Deferred
+**Description:** Newly learned memory does not reach an open chat until the trip context changes
+(`getCachedPrompt` key). A client disconnect does not cancel `/api/plan`. Deleting an itinerary
+leaves its attachments on disk. `resetToFresh` leaves the previous trip's budget and traveller
+inputs. `_syncedAt` is never set, so server profiles always win at sign-in. A city that fails
+*during* a regeneration stream still loses its old activities, and the retry offer does not survive
+a reload. The three `landing-demo-*.js` controllers share about 45 identical lines each.
+**Context:** Codebase review, changelog [2026-12-25].
+**Next action:** Pick up individually when touching the area.
+
 ## [2026-09-09] `wayfinder` and `grill-with-docs` are local-only
 **Status:** Deferred (accepted)
 **Description:** Both are `disable-model-invocation`-gated, so the `/` menu is their only entry
@@ -10,19 +46,6 @@ only. Not reachable at all from Claude Code on the web.
 way — both read `-` in `/skill-doctor`.
 **Next action:** None unless a cloud session needs them; uploading both to the account restores
 `/` access there.
-
-## [2026-09-09] Dead second opening-hours parser diverges from the live one
-**Status:** Deferred
-**Description:** `parseOpeningWindows` (`public/js/arrangeView.js:92`, exported at line 216) has no
-call sites; the only other mention is a comment at `public/app.js:5112`. Its range regex is
-`[\s-]+`, which accepts a hyphen but not an en-dash, while the live parser
-(`parseOpeningHours`, `src/arrangeValidator.js:30`) matches `[-–]` and accepts both.
-**Context:** Surfaced by the pre-push review of the landing overhaul. Not a live defect, and the
-overhaul's hyphenation of the demo time ranges moved those fixtures toward this parser rather than
-away from it. But a second, stricter parser sitting exported and unused is a trap: wiring it up
-would silently yield zero windows for any en-dash hours string still in the system.
-**Next action:** Delete `parseOpeningWindows` and its export, or reconcile its regex with
-`arrangeValidator`'s. Deleting is preferred unless something is about to consume it.
 
 ## [2026-09-10] Remaining planner motion proposals, awaiting a look at the first two
 **Status:** Pending input

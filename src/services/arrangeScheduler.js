@@ -63,8 +63,7 @@ function lockedMealSlotsByDate(lockedActivities) {
   return byDate;
 }
 
-function pickActiveOpeningWindow(rawHours, earliest, hardEnd) {
-  const ranges = parseOpeningHours(rawHours);
+function pickActiveOpeningWindow(ranges, earliest, hardEnd) {
   for (const [s, e] of ranges) {
     if (e <= earliest) continue;
     if (s >= hardEnd) continue;
@@ -206,7 +205,7 @@ function anchorMeals(mealIds, { activitiesById, dayStart, dayEnd, locks, lockedS
 
 // Place non-meals in the given order, routing around obstacles (locks + meal anchors),
 // respecting opening hours, commute gaps, and arrival buffers. Pure — used as the scorer.
-function placeNonMeals(orderedIds, { activitiesById, dayStart, dayEnd, obstacles, commuteMatrix }) {
+function placeNonMeals(orderedIds, { activitiesById, openRanges, dayStart, dayEnd, obstacles, commuteMatrix }) {
   const placed = {};
   const dropped = [];
   let prevEndMin = dayStart;
@@ -216,7 +215,6 @@ function placeNonMeals(orderedIds, { activitiesById, dayStart, dayEnd, obstacles
     const activity = activitiesById[id];
     const duration = getDuration(activity);
     const earlyMins = showUpEarlyMins(getBookingType(activity)) || 0;
-    const rawHours = getOpeningHoursRaw(activity);
 
     let earliest = Math.max(dayStart, prevEndMin);
     let commuteApplied = 0;
@@ -228,7 +226,7 @@ function placeNonMeals(orderedIds, { activitiesById, dayStart, dayEnd, obstacles
 
     let start = null;
     for (let attempt = 0; attempt <= obstacles.length; attempt += 1) {
-      const window = pickActiveOpeningWindow(rawHours, earliest, dayEnd);
+      const window = pickActiveOpeningWindow(openRanges[id], earliest, dayEnd);
       if (!window) break;
       const candidate = window[0] + earlyMins;
       const end = candidate + duration;
@@ -260,8 +258,8 @@ function* permutations(arr) {
 
 function nearestNeighborOrder(ids, ctx) {
   const remaining = ids.slice().sort((a, b) => {
-    const oa = parseOpeningHours(getOpeningHoursRaw(ctx.activitiesById[a]))[0][0];
-    const ob = parseOpeningHours(getOpeningHoursRaw(ctx.activitiesById[b]))[0][0];
+    const oa = ctx.openRanges[a][0][0];
+    const ob = ctx.openRanges[b][0][0];
     return oa - ob || (a < b ? -1 : 1);
   });
   const order = [remaining.shift()];
@@ -331,7 +329,9 @@ function schedule({ assignment, days, activitiesById, lockedActivities = [], com
     for (const id of meal.dropped) unplaced.push({ id, reason: 'no_meal_slot_on_day' });
 
     const obstacles = [...locks, ...meal.anchors].sort((a, b) => a.startMin - b.startMin);
-    const ctx = { activitiesById, dayStart, dayEnd, obstacles, commuteMatrix };
+    // Parsed once per day: the brute-force scorer reads these for every permutation.
+    const openRanges = Object.fromEntries(nonMealIds.map((id) => [id, parseOpeningHours(getOpeningHoursRaw(activitiesById[id]))]));
+    const ctx = { activitiesById, openRanges, dayStart, dayEnd, obstacles, commuteMatrix };
     const order = orderNonMeals(nonMealIds, ctx);
     const nonMeal = placeNonMeals(order, ctx);
     for (const id of nonMeal.dropped) unplaced.push({ id, reason: 'no_time_slot_remaining' });

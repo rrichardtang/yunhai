@@ -198,47 +198,6 @@ function openaiGenerator() {
   return generate;
 }
 
-function blankActivity(overrides = {}) {
-  return {
-    id: overrides.id || '',
-    name: overrides.name || 'Untitled activity',
-    city: overrides.city || '',
-    venue_name: overrides.venue_name || null,
-    type: overrides.type || 'tour',
-
-    location: {
-      name: overrides.venue_name || overrides.name || 'Untitled activity',
-      address: '',
-      lat: null,
-      lng: null
-    },
-
-    tags: [],
-
-    timing: {
-      duration_minutes: 60,
-      opening_hours: '',
-      preferred_time: null,
-      fixed: null,
-      must_happen_on_day: null
-    },
-
-    experience: { intensity: 'medium', is_highlight: false },
-
-    booking: { type: 'none', links: [], reference: null },
-
-    cost: { estimated_usd: null, type: 'per_person' },
-
-    dedicated_time_block: false,
-    why_it_fits: '',
-    pitfall: '',
-    booking_advice: '',
-    insider_tips: null,
-    smarter_alternative: null,
-    ...overrides
-  };
-}
-
 // The arrange step picks lunch vs dinner from opening_hours, so a slot baked into
 // the name is both wrong and unremovable downstream. Mirrors the client-side
 // stripper in public/js/activityCard.js.
@@ -380,17 +339,7 @@ function dateWindows(startDate, tripDays, splitDays) {
   return windows;
 }
 
-// Parallel windows cannot see each other's picks, so the same activity can come
-// back twice under one name. That is the only duplicate a window boundary
-// creates, so name identity is the whole rule.
-//
-// Keying on the grounded coordinate looked stronger and was much worse: a
-// district centroid is the correct coordinate for every activity in that
-// district, so one run deleted a rooftop visit, a cultural performance and a
-// departure-morning wander at Dukezong as duplicates of an evening wander. A
-// model selling one park three times under three names is a different problem —
-// a model-quality one, which the bake-off's distinct% measures and selects
-// against. Collapsing it here would only hide it.
+// Parallel windows cannot see each other's picks, so the same activity can come back twice.
 // Collapses a repeated name, and a repeated venue under two names — one café sold
 // three times was the padding shape both models produced. venue_name is null by
 // design for unstructured activities, and two district walks are genuinely
@@ -443,9 +392,8 @@ async function planCity(city, profile = null, userId = 'default', travels = [], 
 
   const travelContext = relatedTravels.length
     ? relatedTravels.map((travel) => {
-      const coordText = (Number.isFinite(Number(travel.entryPointLat)) && Number.isFinite(Number(travel.entryPointLng)))
-        ? ` at [${Number(travel.entryPointLat)}, ${Number(travel.entryPointLng)}]`
-        : '';
+      const coords = coordsOf({ latitude: travel.entryPointLat, longitude: travel.entryPointLng });
+      const coordText = coords ? ` at [${coords.lat}, ${coords.lng}]` : '';
       return `Trip entry via ${travel.entryPoint || '?'} @ ${travel.dateTime || '?'}${coordText}`;
     }).join('\n')
     : 'No trip entry details provided yet.';
@@ -565,7 +513,7 @@ async function planCity(city, profile = null, userId = 'default', travels = [], 
 
     if (!parsed) {
       debugLog('plan-city', `THREW city="${label}" reason=parse_failed_after_retry`);
-      throw new Error(`Claude returned invalid JSON for ${label}.`);
+      throw new Error(`The model returned invalid JSON for ${label}.`);
     }
     return { parsed, retried: last !== first, response: last };
   };
@@ -648,4 +596,4 @@ function applyMealPoolCap(activities, { city, minMeals }) {
   return [...nonMeals, ...finalMeals];
 }
 
-module.exports = { planCity, normalizeActivity, blankActivity, dedupeActivities, dateWindows, SYSTEM_PROMPT, SYSTEM_PROMPT_GPT, SYSTEM_PROMPT_GPT_LEAN };
+module.exports = { planCity, normalizeActivity, dedupeActivities, dateWindows, SYSTEM_PROMPT, SYSTEM_PROMPT_GPT, SYSTEM_PROMPT_GPT_LEAN };

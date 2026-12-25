@@ -153,3 +153,19 @@ test('reset clears profile and all records', () => {
     assert.deepEqual(loaded.constraints, []);
   } finally { cleanup(u); }
 });
+
+test('observe keeps a record written while reconciliation was in flight', async () => {
+  const u = freshUser();
+  const resolved = prefs.resolveUserId(u);
+  const realKey = process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  try {
+    const observing = memory.observe({ userId: u, source: 'chat', candidates: ['likes jazz'] });
+    store.add(resolved, { text: 'added meanwhile', type: 'preference', scope: 'user' });
+    await observing;
+    assert.deepEqual(store.loadAll(resolved).map((r) => r.text).sort(), ['added meanwhile', 'likes jazz']);
+  } finally {
+    if (realKey !== undefined) process.env.ANTHROPIC_API_KEY = realKey;
+    cleanup(u);
+  }
+});

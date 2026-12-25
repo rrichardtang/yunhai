@@ -1,9 +1,8 @@
 const {
   getCommuteBetweenActivities,
-  getFastestCommuteWithSource,
-  haversineKm,
-  getActivityCoords
+  getFastestCommuteWithSource
 } = require('../services/distanceMatrix');
+const { haversineKm, activityCoords } = require('../services/geo');
 const { debugLog } = require('../services/debugLog');
 
 const MAX_PAIRS_PER_REQUEST = 2000;
@@ -12,7 +11,7 @@ const CLUSTER_RADIUS_KM = 3.0;
 function clusterByProximity(activities, radiusKm = CLUSTER_RADIUS_KM) {
   const clusters = [];
   for (const act of activities) {
-    const coords = getActivityCoords(act);
+    const coords = activityCoords(act);
     if (!coords) {
       clusters.push({ centroidLat: null, centroidLng: null, members: [act] });
       continue;
@@ -38,7 +37,7 @@ function register(app) {
     try {
       const activities = Array.isArray(req.body?.activities) ? req.body.activities : [];
       const matrix = {};
-      const withCoords = activities.filter((a) => getActivityCoords(a)).length;
+      const withCoords = activities.filter((a) => activityCoords(a)).length;
       debugLog('commute-matrix', `START activities=${activities.length} with_coords=${withCoords} api_key_set=${!!process.env.GOOGLE_MAPS_API_KEY}`);
       if (activities.length < 2) return res.json({ matrix });
 

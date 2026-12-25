@@ -4,7 +4,6 @@ const { recall } = require('../memory');
 const {
   getSession,
   peekSession,
-  setTripContext,
   addMessage,
   getHistory,
   compactHistory,
@@ -74,7 +73,6 @@ function register(app) {
       }
       const prefSummary = recall({ userId, tripId: tripId || null, query: message }).text;
 
-      setTripContext(sessionId, tripContext || {});
       addMessage(sessionId, 'user', message);
 
       const systemPrompt = getCachedPrompt(sessionId, tripContext || {}, () => buildChatSystemPrompt(tripContext || {}, prefSummary));

@@ -3,10 +3,11 @@ const {
   parseBookingEmail,
   sendIngestConfirmation
 } = require('../emailForwarding');
+const { asyncHandler } = require('../middleware/asyncHandler');
 const { addParsedBookings } = require('../itineraryStore');
 
 function register(app) {
-  app.post('/api/email/inbound', async (req, res) => {
+  app.post('/api/email/inbound', asyncHandler(async (req, res) => {
     const expectedSecret = String(process.env.EMAIL_WEBHOOK_SECRET || '').trim();
     if (!expectedSecret) {
       return res.status(503).json({ error: 'Email ingest is not configured' });
@@ -64,7 +65,7 @@ function register(app) {
     }
 
     return res.json({ ok: true, parsed: attached.added, itineraryId: attached.itineraryId });
-  });
+  }));
 }
 
 module.exports = { register };

@@ -2254,3 +2254,23 @@ follows it, that Places hours never reach it, and that a named venue still gets 
   no renderer restructured.
 - Follow-up from the review of that commit: `getAccommodationLabel` carried the same dead `date`
   parameter one level up from the function §6 fixed. Dropped it and the three arguments.
+
+## [2026-12-25] Codebase review: bug fixes, dead code, scheduler speed-up
+- Server: a failed geocode no longer blocks all later ones (`middleware/nominatim.js`); async routes
+  wrapped in the new `middleware/asyncHandler.js` (a malformed `/api/arrange` body exited the process).
+- Storage: all flat-file stores use the new `services/jsonStore.js`; a corrupt file is set aside, not
+  overwritten with an empty store. `memory/index.js` `observe()` keeps records written while it waits.
+- Google data: distance-matrix outages are not cached as "no route"; missing coordinates are no longer
+  sent or linked as `0,0`; a minimal Places cache entry no longer satisfies a full lookup.
+- OAuth callback requires the state's user to match the session. Email confirmation-code parsing fixed.
+- Planner: a failed arrange or refused regeneration no longer wipes the existing schedule/activities;
+  a failed city is offered for retry; opening a trip no longer inherits the previous trip's name,
+  budget or travellers; open flights and hotels show their name and date in the final step; the final
+  step and time editor use the scheduled end time.
+- Removed: the unreachable custom city autocomplete and its CSS, about ten unused functions,
+  `src/cityDropdownValidation.js` and `src/findLockedOverlaps.js` (their tests now cover the live
+  browser modules), unused exports.
+- `arrangeScheduler.js` parses opening hours once per day: 150 random trips gave identical output,
+  1422 ms to 498 ms.
+- Suite 299 to 309 tests, all passing. Planner changes compared before/after in headless Chromium
+  against a stubbed API; no live provider was called.

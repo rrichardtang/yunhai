@@ -1,7 +1,6 @@
 (function (root) {
   // depends on /shared/timeHelpers.js: parseTimeTo24, minutesFromTime
-  const parseTimeTo24 = (root && root.parseTimeTo24) || ((s) => String(s || ''));
-  const minutesFromTime = (root && root.minutesFromTime) || (() => 0);
+  const { parseTimeTo24, minutesFromTime } = root || require('../../shared/timeHelpers');
   const parseYmdAsLocal = (root && root.parseYmdAsLocal) || ((v) => new Date(v));
   const formatYmdLocal = (root && root.formatYmdLocal) || (() => '');
 
@@ -87,16 +86,6 @@
       duration: String(activity.duration || `${durationHours} hours`).trim(),
       opening_hours: openingHours
     };
-  }
-
-  function parseOpeningWindows(openingHours = '') {
-    const text = String(openingHours || '').trim();
-    if (!text) return [[0, (24 * 60) - 1]];
-    return text.split(',').map((segment) => {
-      const match = segment.trim().match(/(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)[\s-]+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/i);
-      if (!match) return null;
-      return [minutesFromTime(parseTimeTo24(match[1])), minutesFromTime(parseTimeTo24(match[2]))];
-    }).filter((window) => Array.isArray(window) && window[1] > window[0]);
   }
 
   function formatDuration(hours = 1) {
@@ -193,8 +182,23 @@
     return ((clamped - start) / 60) * PX_PER_HOUR;
   }
 
-  function rangesOverlap(a, b) {
-    return a.startMinutes < b.endMinutes && b.startMinutes < a.endMinutes;
+  function findLockedOverlaps(locked) {
+    const intervals = locked.map((entry) => {
+      const duration = entry.activity.timing?.duration_minutes || actDurationHours(entry.activity) * 60 || 60;
+      const startMin = minutesFromTime(entry.time);
+      return { id: entry.activity.id, name: entry.activity.name, date: entry.date, startMin, endMin: startMin + duration };
+    });
+    const conflicts = [];
+    for (let i = 0; i < intervals.length; i++) {
+      for (let j = i + 1; j < intervals.length; j++) {
+        const a = intervals[i];
+        const b = intervals[j];
+        if (a.date === b.date && a.startMin < b.endMin && b.startMin < a.endMin) {
+          conflicts.push([a, b]);
+        }
+      }
+    }
+    return conflicts;
   }
 
   function citySlug(cityName) {
@@ -213,10 +217,10 @@
     expandDays, daysMatchCities,
     getArrangeCategoryDefaults, inferActivityCategory,
     parseDurationHoursFromText, normalizeActivityMetadata,
-    parseOpeningWindows, formatDuration, formatDurationHoursLong, formatTypeLabel,
+    formatDuration, formatDurationHoursLong, formatTypeLabel,
     commutePairKey, resolveSelectedCommuteMode, resolveSelectedCommuteDetails,
     formatCommuteBadge, normalizeCommuteStateMap,
-    timeFromY, yFromTime, rangesOverlap,
+    timeFromY, yFromTime, findLockedOverlaps,
     citySlug, logisticsArrivalId, logisticsDepartureId,
     logisticsAccommodationArrivalId, logisticsAccommodationDepartureId
   };

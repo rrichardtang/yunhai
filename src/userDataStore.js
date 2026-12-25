@@ -1,29 +1,10 @@
-const fs = require('fs');
 const path = require('path');
+const { readJson, writeJson } = require('./services/jsonStore');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const STORE_PATH = path.join(DATA_DIR, 'userdata.json');
+const STORE_PATH = path.join(__dirname, '..', 'data', 'userdata.json');
 
-function ensureStoreFile() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(STORE_PATH)) fs.writeFileSync(STORE_PATH, '{}');
-}
-
-function readStore() {
-  ensureStoreFile();
-  try {
-    return JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')) || {};
-  } catch {
-    return {};
-  }
-}
-
-function writeStore(store) {
-  ensureStoreFile();
-  const tmp = `${STORE_PATH}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
-  fs.renameSync(tmp, STORE_PATH);
-}
+const readStore = () => readJson(STORE_PATH, {});
+const writeStore = (store) => writeJson(STORE_PATH, store);
 
 function getUserData(userId) {
   if (!userId) return null;

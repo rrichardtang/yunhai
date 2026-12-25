@@ -1,5 +1,6 @@
 const { generateCodes, listCodes, revokeCode } = require('../entitlements');
 const { requireConfiguredAuth, requireOwner } = require('../middleware/auth');
+const { asyncHandler } = require('../middleware/asyncHandler');
 const commuteCache = require('../services/commuteCache');
 const arrangeTelemetry = require('../services/arrangeTelemetry');
 
@@ -19,11 +20,11 @@ function register(app) {
     res.json(result);
   });
 
-  app.get('/api/admin/arrange-stats', requireConfiguredAuth, requireOwner, async (req, res) => {
+  app.get('/api/admin/arrange-stats', requireConfiguredAuth, requireOwner, asyncHandler(async (req, res) => {
     const limit = Math.max(1, Math.min(1000, Number(req.query.limit) || 100));
     const runs = await arrangeTelemetry.readRecent(limit);
     return res.json({ summary: arrangeTelemetry.summarize(runs), runs });
-  });
+  }));
 
   // Flush the commute cache so the next Arrange re-fetches live. Pass
   // ?negativesOnly=1 to drop only "no route" entries and keep good positives.

@@ -1,9 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { findLockedOverlaps } = require('./findLockedOverlaps.js');
+const { findLockedOverlaps } = require('../public/js/arrangeView.js');
 
 function entry(id, date, time, duration_minutes = 60) {
-  return { id, name: id, date, time, duration_minutes };
+  return { activity: { id, name: id, timing: { duration_minutes } }, date, time };
 }
 
 test('no conflicts when empty', () => {

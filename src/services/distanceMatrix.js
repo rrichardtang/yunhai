@@ -4,8 +4,6 @@ const { fetchWithTimeout } = require('./fetchWithTimeout');
 const { arrivalBufferMins, departureBufferMins } = require('../../shared/arrangeBuffers');
 const { haversineKm, activityCoords } = require('./geo');
 
-const getActivityCoords = activityCoords;
-
 const DISTANCE_MATRIX_BASE_URL = 'https://maps.googleapis.com/maps/api/distancematrix/json';
 const COMMUTE_MODE_ICON = {
   transit: '🚇',
@@ -15,11 +13,8 @@ const COMMUTE_MODE_ICON = {
 const COMMUTE_MODE_PRIORITY = ['transit', 'driving', 'walking'];
 
 function buildDistanceMatrixQuery(activity = {}) {
-  const hotelLat = Number(activity.hotel_latitude);
-  const hotelLng = Number(activity.hotel_longitude);
-  if (Number.isFinite(hotelLat) && Number.isFinite(hotelLng)) {
-    return `${hotelLat},${hotelLng}`;
-  }
+  const hotelCoords = formatLatLng(activity.hotel_latitude, activity.hotel_longitude);
+  if (hotelCoords) return hotelCoords;
 
   const hotelLocation = String(activity.hotel_location || '').trim();
   if (hotelLocation) return hotelLocation;
@@ -29,8 +24,8 @@ function buildDistanceMatrixQuery(activity = {}) {
 const WALKING_DISTANCE_KM = 1.5;
 
 function isWalkingDistancePair(fromActivity, toActivity) {
-  const a = getActivityCoords(fromActivity);
-  const b = getActivityCoords(toActivity);
+  const a = activityCoords(fromActivity);
+  const b = activityCoords(toActivity);
   if (!a || !b) return false;
   return haversineKm(a.lat, a.lng, b.lat, b.lng) < WALKING_DISTANCE_KM;
 }
@@ -45,7 +40,7 @@ function formatLatLng(lat, lng) {
 }
 
 const {
-  minutesFromTime: parseMinutesFromTime,
+  minutesFromTime,
   timeFromMinutes,
   extractTimeFromDateTime
 } = require('../../shared/timeHelpers');
@@ -189,7 +184,7 @@ async function buildCityTravelTiming(cities = []) {
         const procBuf = arrivalBufferMins(logistics?.arrival?.mode, logistics?.arrival?.international);
         timing.arrivalTravelMinutes = leg.durationMinutes;
         timing.arrivalProceduralBufferMinutes = procBuf;
-        timing.arrivalAvailableTime = timeFromMinutes(parseMinutesFromTime(arrivalTime) + procBuf + leg.durationMinutes);
+        timing.arrivalAvailableTime = timeFromMinutes(minutesFromTime(arrivalTime) + procBuf + leg.durationMinutes);
         const locationLabel = logistics?.arrival?.location || city?.travelEntry?.entryPoint || cityName;
         timing.arrivalSummary = `User arrives at ${locationLabel} at ${arrivalTime}; ${procBuf} min deplaning/customs/transfer + ${leg.durationMinutes} min travel to accommodation; available for activities at ${timing.arrivalAvailableTime}.`;
       }
@@ -212,7 +207,7 @@ async function buildCityTravelTiming(cities = []) {
         const procBuf = departureBufferMins(logistics?.departure?.mode, logistics?.departure?.international);
         timing.departureTravelMinutes = leg.durationMinutes;
         timing.departureProceduralBufferMinutes = procBuf;
-        timing.departureMustLeaveTime = timeFromMinutes(parseMinutesFromTime(departureTime) - procBuf - leg.durationMinutes);
+        timing.departureMustLeaveTime = timeFromMinutes(minutesFromTime(departureTime) - procBuf - leg.durationMinutes);
         timing.departureSummary = `User must depart accommodation by ${timing.departureMustLeaveTime} to reach departure point and clear ${procBuf} min check-in/security by ${departureTime}.`;
       }
     }
@@ -230,8 +225,8 @@ async function buildCityTravelTiming(cities = []) {
         const leg = await estimateTravelMinutes({ origin, destination, departureDateTime: departureRef, arrivalDateTime: departureRef });
         if (leg?.durationMinutes) {
           timing.interCityTravelMinutes = leg.durationMinutes;
-          const earliestAfterTransfer = timeFromMinutes(parseMinutesFromTime(departFromPrevious) + leg.durationMinutes);
-          timing.arrivalAvailableTime = timeFromMinutes(Math.max(parseMinutesFromTime(timing.arrivalAvailableTime), parseMinutesFromTime(earliestAfterTransfer)));
+          const earliestAfterTransfer = timeFromMinutes(minutesFromTime(departFromPrevious) + leg.durationMinutes);
+          timing.arrivalAvailableTime = timeFromMinutes(Math.max(minutesFromTime(timing.arrivalAvailableTime), minutesFromTime(earliestAfterTransfer)));
           timing.interCitySummary = `Inter-city transfer from ${previousCity?.name || 'previous city'} to ${cityName} on ${travelDate || 'travel day'}: depart ${departFromPrevious}, about ${leg.durationMinutes} min travel, so schedule no activities here before ${timing.arrivalAvailableTime}. ${previousCity?.name || 'The previous city'} owns that day up to ${departFromPrevious}.`;
 
           // Same day, other side: without this the departing city plans a full day.
@@ -300,17 +295,20 @@ async function fetchDistanceMatrixDuration({ origin, destination, mode }) {
     params.set('departure_time', 'now');
   }
 
-  const response = await fetchWithTimeout(`${DISTANCE_MATRIX_BASE_URL}?${params.toString()}`);
-  if (!response.ok) {
-    debugLog('dm', `HTTP ${response.status} mode=${mode} ${origin} -> ${destination}`);
-    commuteCache.setNegative(origin, destination, mode);
+  // Transport errors, HTTP errors and top-level statuses (quota, denied key) say nothing about the
+  // route, so only element-level results below are cached as "no route".
+  let data;
+  try {
+    const response = await fetchWithTimeout(`${DISTANCE_MATRIX_BASE_URL}?${params.toString()}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    data = await response.json();
+  } catch (err) {
+    debugLog('dm', `request-failed msg="${err?.message || err}" mode=${mode} ${origin} -> ${destination}`);
     return { minutes: null, source: 'live-fail' };
   }
 
-  const data = await response.json();
   if (data?.status !== 'OK' || !Array.isArray(data?.rows) || !data.rows.length) {
     debugLog('dm', `top-status=${data?.status} mode=${mode} msg="${data?.error_message || ''}" ${origin} -> ${destination}`);
-    commuteCache.setNegative(origin, destination, mode);
     return { minutes: null, source: 'live-fail' };
   }
 
@@ -348,8 +346,8 @@ async function walkingCommute(fromActivity, toActivity, origin, destination) {
     minutes = walk.minutes;
   }
   if (!Number.isFinite(minutes)) {
-    const a = getActivityCoords(fromActivity);
-    const b = getActivityCoords(toActivity);
+    const a = activityCoords(fromActivity);
+    const b = activityCoords(toActivity);
     minutes = a && b ? Math.max(1, Math.round(haversineKm(a.lat, a.lng, b.lat, b.lng) * 12)) : null;
   }
   return { minutes: Number.isFinite(minutes) ? minutes : null, source };
@@ -447,26 +445,8 @@ async function getCommuteBetweenActivities(fromActivity, toActivity) {
 }
 
 module.exports = {
-  DISTANCE_MATRIX_BASE_URL,
-  COMMUTE_MODE_ICON,
-  COMMUTE_MODE_PRIORITY,
-  buildDistanceMatrixQuery,
-  formatLatLng,
-  parseMinutesFromTime,
-  timeFromMinutes,
-  extractTimeFromDateTime,
-  pickAccommodation,
-  resolveLocationQuery,
-  fetchDistanceMatrixLeg,
-  estimateTravelMinutes,
   buildCityTravelTiming,
-  isUsableLocation,
-  resolveCommuteQuery,
   fetchDistanceMatrixDuration,
   getCommuteBetweenActivities,
-  getFastestCommuteWithSource,
-  haversineKm,
-  getActivityCoords,
-  isWalkingDistancePair,
-  WALKING_DISTANCE_KM
+  getFastestCommuteWithSource
 };

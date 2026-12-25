@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { readJson, writeJson } = require('./services/jsonStore');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const ROOT = path.join(DATA_DIR, 'attachments');
@@ -42,19 +43,12 @@ function ensureUserDir(userId) {
 }
 
 function readManifest(userId) {
-  const file = manifestPath(userId);
-  if (!fs.existsSync(file)) return [];
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const parsed = readJson(manifestPath(userId), []);
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 function writeManifest(userId, entries) {
-  ensureUserDir(userId);
-  fs.writeFileSync(manifestPath(userId), JSON.stringify(entries, null, 2));
+  writeJson(manifestPath(userId), entries);
 }
 
 function isAllowedMime(mimeType) {

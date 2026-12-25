@@ -117,7 +117,6 @@ const els = {
   stagingArea: document.getElementById('stagingArea'),
   backToReviewBtn: document.getElementById('backToReviewBtn'),
   generateBtn: document.getElementById('generateBtn'),
-  itineraryInsights: document.getElementById('itineraryInsights'),
   itineraryGrid: document.getElementById('itineraryGrid'),
   downloadCalendarBtn: document.getElementById('downloadCalendarBtn'),
   calendarMetadataMode: document.getElementById('calendarMetadataMode'),
@@ -363,19 +362,6 @@ function canonicalizeActivityCity(activityCity = '', fallbackCity = '') {
 
 // parseYmdAsLocal, formatYmdLocal, normalizeCityLogistics, resolveDateTime,
 // validateCityTimeline, syncCityLegacyDates provided by /js/cityPlanner.js
-
-const CITY_AUTOCOMPLETE_MIN_CHARS = 2;
-const CITY_AUTOCOMPLETE_DEBOUNCE_MS = 300;
-const CITY_AUTOCOMPLETE_LIMIT = 5;
-
-const cityAutocomplete = {
-  activeCityId: null,
-  suggestions: [],
-  highlightIndex: -1,
-  debounceTimer: null,
-  requestSeq: 0,
-  abortController: null
-};
 
 let googleMapsSdkPromise = null;
 const placesAutocompleteByElement = new WeakMap();
@@ -628,126 +614,6 @@ function initializePlacesWidgets() {
     });
   });
 
-}
-
-// formatCitySuggestion provided by /js/cityPlanner.js
-
-function closeCityAutocomplete() {
-  cityAutocomplete.activeCityId = null;
-  cityAutocomplete.suggestions = [];
-  cityAutocomplete.highlightIndex = -1;
-
-  if (cityAutocomplete.debounceTimer) {
-    clearTimeout(cityAutocomplete.debounceTimer);
-    cityAutocomplete.debounceTimer = null;
-  }
-  if (cityAutocomplete.abortController) {
-    cityAutocomplete.abortController.abort();
-    cityAutocomplete.abortController = null;
-  }
-
-  document.querySelectorAll('.city-suggestions').forEach((list) => {
-    list.classList.add('hidden');
-    list.innerHTML = '';
-  });
-}
-
-function renderCitySuggestions(row, city, suggestions) {
-  const list = row.querySelector('.city-suggestions');
-  if (!list) return;
-
-  cityAutocomplete.activeCityId = city.id;
-  cityAutocomplete.suggestions = suggestions;
-
-  if (!suggestions.length) {
-    cityAutocomplete.highlightIndex = -1;
-    list.classList.add('hidden');
-    list.innerHTML = '';
-    return;
-  }
-
-  if (cityAutocomplete.highlightIndex >= suggestions.length) {
-    cityAutocomplete.highlightIndex = 0;
-  }
-
-  list.innerHTML = suggestions.map((item, index) => `
-    <button
-      type="button"
-      class="city-suggestion-item ${index === cityAutocomplete.highlightIndex ? 'active' : ''}"
-      data-index="${index}"
-    >${esc(item.label)}</button>
-  `).join('');
-
-  list.classList.remove('hidden');
-
-  // Use event delegation on the list — avoids handlers being wiped by innerHTML re-renders.
-  list.onmousedown = (e) => {
-    const btn = e.target.closest('.city-suggestion-item');
-    if (!btn) return;
-    // Prevent blur on input before value is set.
-    e.preventDefault();
-    const index = Number(btn.dataset.index);
-    const selected = cityAutocomplete.suggestions[index];
-    if (!selected) return;
-    city.name = selected.name;
-    const input = row.querySelector('input[data-field="name"]');
-    if (input) {
-      input.value = selected.name;
-      input.focus();
-    }
-    closeCityAutocomplete();
-  };
-
-  list.querySelectorAll('.city-suggestion-item').forEach((btn) => {
-    btn.addEventListener('mouseenter', () => {
-      cityAutocomplete.highlightIndex = Number(btn.dataset.index);
-      // Update active class without rebuilding — avoids wiping the onmousedown handler.
-      list.querySelectorAll('.city-suggestion-item').forEach((b, i) => {
-        b.classList.toggle('active', i === cityAutocomplete.highlightIndex);
-      });
-    });
-  });
-}
-
-async function fetchCitySuggestions(query, row, city) {
-  const requestId = ++cityAutocomplete.requestSeq;
-
-  if (cityAutocomplete.abortController) {
-    cityAutocomplete.abortController.abort();
-  }
-  cityAutocomplete.abortController = new AbortController();
-
-  try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=${CITY_AUTOCOMPLETE_LIMIT}&layer=city&layer=state`;
-    const res = await fetch(url, { signal: cityAutocomplete.abortController.signal });
-    if (!res.ok) throw new Error('Failed city lookup');
-    const data = await res.json();
-
-    if (requestId !== cityAutocomplete.requestSeq || cityAutocomplete.activeCityId !== city.id) return;
-
-    const suggestions = (data?.features || [])
-      .map(formatCitySuggestion)
-      .filter(Boolean)
-      .slice(0, CITY_AUTOCOMPLETE_LIMIT);
-
-    cityAutocomplete.highlightIndex = suggestions.length ? 0 : -1;
-    renderCitySuggestions(row, city, suggestions);
-  } catch (err) {
-    if (err?.name === 'AbortError') return;
-    renderCitySuggestions(row, city, []);
-  }
-}
-
-let cityAutocompleteOutsideBound = false;
-
-function bindCityAutocompleteOutsideClick() {
-  if (cityAutocompleteOutsideBound) return;
-  cityAutocompleteOutsideBound = true;
-
-  document.addEventListener('click', (e) => {
-    if (e.target.closest('.city-autocomplete')) return;
-    closeCityAutocomplete();
-  });
 }
 
 // defaultProfile, createProfileId, normalizeProfileName, defaultProfilesStore,
@@ -2096,8 +1962,6 @@ function syncItemFromExpanded(el, id) {
   item.updatedAt = new Date().toISOString();
 
   if (item.type === 'transportation') {
-    const scope = get('[data-cl="transportScope"]');
-    item.transportScope = scope === 'entry_exit' ? 'entry_exit' : 'experience';
     item.startLocation = get('[data-cl="startLocation"]');
     item.endLocation = get('[data-cl="endLocation"]');
     item.departureDate = get('[data-cl="departureDate"]');
@@ -2171,7 +2035,6 @@ function clearItineraryColumns() {
   els.dayColumns.innerHTML = '';
   els.stagingArea.innerHTML = '';
   if (els.itineraryGrid) els.itineraryGrid.innerHTML = '';
-  if (els.itineraryInsights) els.itineraryInsights.innerHTML = '';
 }
 
 function renderTripHealthBadge() {
@@ -2581,7 +2444,6 @@ async function resolveCityCoords(city) {
 }
 
 function renderCities() {
-  bindCityAutocompleteOutsideClick();
   els.citiesContainer.innerHTML = '';
 
   state.cities.forEach((city, index) => {
@@ -2926,7 +2788,6 @@ function renderCities() {
     row.querySelector('[data-remove-city]')?.addEventListener('click', async () => {
       const confirmed = await showConfirmDialog('Remove city?', `Remove ${city.name} from your trip?`, 'Remove');
       if (!confirmed) return;
-      if (cityAutocomplete.activeCityId === city.id) closeCityAutocomplete();
       state.cities = state.cities.filter((c) => c.id !== city.id);
       syncTravelDateTimes();
       renderCities();
@@ -4341,15 +4202,6 @@ function replaceActivityInState(oldId, newActivity) {
   renderActivities();
 }
 
-function updateActivityInState(id, updates) {
-  const idx = state.activities.findIndex((x) => x.id === id);
-  if (idx === -1) return;
-  const updated = { ...state.activities[idx], ...updates, id };
-  state.activities[idx] = updated;
-  enrichActivity(updated).then(() => renderActivities());
-  renderActivities();
-}
-
 function renderActivities() {
   updateReviewNav();
   populateReviewCityFilter();
@@ -5076,7 +4928,7 @@ async function openActivityMapOverlay(selectedActivityId = null) {
 }
 
 // expandDays, daysMatchCities, DAY_START_HOUR/END/PX_PER_HOUR/GRID_HEIGHT,
-// DEFAULT_ARRANGE_CATEGORY_CONFIG, parseDurationHoursFromText, parseOpeningWindows,
+// DEFAULT_ARRANGE_CATEGORY_CONFIG, parseDurationHoursFromText, findLockedOverlaps,
 // formatDuration, commutePairKey provided by /js/arrangeView.js
 
 const _arrangeView_getDefaults = window.TravelPlannerArrangeView.getArrangeCategoryDefaults;
@@ -5117,21 +4969,6 @@ function activitiesOnDay(dayId) {
   return state.activities
     .filter((a) => state.reviewed[a.id]?.approved && state.placements[a.id]?.dayId === dayId)
     .sort(byScheduledTime);
-}
-
-function getIncomingCommuteForActivity(activityId) {
-  const activity = state.activities.find((a) => a.id === activityId);
-  if (!activity) return null;
-  const placement = state.placements[activityId];
-  if (!placement?.dayId) return null;
-
-  const activitiesInDay = activitiesOnDay(placement.dayId);
-
-  const index = activitiesInDay.findIndex((a) => a.id === activityId);
-  if (index <= 0) return null;
-
-  const prev = activitiesInDay[index - 1];
-  return state.commutes[commutePairKey(prev.id, activityId)] || null;
 }
 
 // normalizeCommuteStateMap, COMMUTE_MODE_ORDER/LABEL, resolveSelectedCommuteMode/Details,
@@ -5214,10 +5051,10 @@ function openTimeEditPopup(activityId, anchorEl) {
   const item = state.activities.find((a) => String(a.id) === String(activityId));
   if (!item) return;
   const placement = state.placements[activityId] || {};
-  const startTime = parseTimeTo24(placement.time || actPreferredTime(item) || typeToTime(item.type));
+  const range = getPlacementTimeRange(item, placement);
+  const startTime = timeFromMinutes(range.startMinutes);
   const durHours = actDurationHours(item);
-  const startMins = minutesFromTime(startTime);
-  const endTime = timeFromMinutes(startMins + Math.round(durHours * 60));
+  const endTime = timeFromMinutes(range.endMinutes);
 
   const rect = anchorEl.getBoundingClientRect();
   const left = Math.min(rect.left, window.innerWidth - 240);
@@ -5384,9 +5221,7 @@ function renderCommuteSelector(fromId, toId, y) {
   if (!options) return '';
 
   const triggerIcon = COMMUTE_MODE_PHOSPHOR[selected.selectedMode] || COMMUTE_MODE_PHOSPHOR.driving;
-  const triggerLabel = commute && commute.isWalkingDistance
-    ? `${COMMUTE_MODE_PHOSPHOR.walking} <span>walk</span>`
-    : `${triggerIcon} <span>${selected.durationMinutes} min</span>`;
+  const triggerLabel = `${triggerIcon} <span>${selected.durationMinutes} min</span>`;
 
   return `
     <div class="commute-indicator" style="top:${y}px;">
@@ -5551,44 +5386,6 @@ function getPlacementTimeRange(activity, placementOverride = null) {
     startMinutes,
     endMinutes: startMinutes + durationMinutes
   };
-}
-
-// rangesOverlap provided by /js/arrangeView.js
-
-function hasOverlapInDay(activityId, dayId, placementOverride = null) {
-  const dropped = state.activities.find((a) => a.id === activityId);
-  if (!dropped || !dayId) return false;
-
-  const droppedRange = getPlacementTimeRange(dropped, placementOverride);
-  const day = state.days.find((d) => d.id === dayId);
-  const city = day ? state.cities.find((c) => cityMatches(c.name, day.city)) : null;
-  if (day && city) {
-    const dayStartMinutes = getCityDayWindowStart(city, day.date);
-    const dayEndMinutes = getCityDayWindowEnd(city, day.date);
-    if (droppedRange.startMinutes < dayStartMinutes || droppedRange.endMinutes > dayEndMinutes) {
-      sendDebug('overlap', {
-        kind: 'window-violation',
-        activity: dropped.name,
-        droppedRange,
-        dayStartMinutes,
-        dayEndMinutes,
-        cityArrival: city?.travelTiming?.arrivalAvailableTime,
-        cityLeave: city?.travelTiming?.departureMustLeaveTime || city?.leaveTime,
-        date: day.date,
-        cityStart: city?.startDate,
-        cityEnd: city?.endDate
-      });
-      return true;
-    }
-  }
-
-  const dayActivities = state.activities.filter((a) => (
-    a.id !== activityId
-    && state.reviewed[a.id]?.approved
-    && state.placements[a.id]?.dayId === dayId
-  ));
-
-  return dayActivities.some((other) => rangesOverlap(droppedRange, getPlacementTimeRange(other)));
 }
 
 const HOTEL_CHECKIN_MIN = 30;
@@ -6361,25 +6158,6 @@ function renderArrangeDiagnostics() {
   });
 }
 
-function findLockedOverlaps(locked) {
-  const intervals = locked.map((entry) => {
-    const duration = entry.activity.timing?.duration_minutes || actDurationHours(entry.activity) * 60 || 60;
-    const startMin = minutesFromTime(entry.time);
-    return { id: entry.activity.id, name: entry.activity.name, date: entry.date, startMin, endMin: startMin + duration };
-  });
-  const conflicts = [];
-  for (let i = 0; i < intervals.length; i++) {
-    for (let j = i + 1; j < intervals.length; j++) {
-      const a = intervals[i];
-      const b = intervals[j];
-      if (a.date === b.date && a.startMin < b.endMin && b.startMin < a.endMin) {
-        conflicts.push([a, b]);
-      }
-    }
-  }
-  return conflicts;
-}
-
 function updateFinalizeBtn() {
   if (!els.finalizeArrangeBtn) return;
   const activeCity = state.arrangeCity;
@@ -6747,6 +6525,7 @@ async function autoArrangeActiveCity(opts = {}) {
     if (feMin <= fsMin) return;
   }
 
+  const placementsBefore = { ...state.placements };
   allApprovedInCity.forEach((a) => {
     state.activities = state.activities.map((current) => (current.id === a.id ? a : current));
     state.placements[a.id] = { dayId: null, time: null };
@@ -6918,6 +6697,7 @@ async function autoArrangeActiveCity(opts = {}) {
     state.arrangeUnplaced[activeCity] = unplacedItems;
     state.arrangedSignatures[activeCity] = cityDayKey(activeDays, activeCity);
   } catch (e) {
+    state.placements = placementsBefore;
     showErrorBanner(e?.message || 'Failed to arrange activities.');
   }
 
@@ -7144,47 +6924,6 @@ function bindPlacedCardInteractions() {
   });
 }
 
-function paceLabel(totalHours) {
-  if (totalHours < 4) return { label: 'Light day', className: 'pace-light' };
-  if (totalHours <= 7) return { label: 'Balanced day', className: 'pace-balanced' };
-  return { label: 'Packed day', className: 'pace-packed' };
-}
-
-function renderItineraryInsights(approvedActivities) {
-  if (!els.itineraryInsights) return;
-  if (!state.days.length) {
-    els.itineraryInsights.innerHTML = '';
-    return;
-  }
-
-  const cards = state.days.map((day) => {
-    const items = approvedActivities
-      .filter((a) => state.placements[a.id]?.dayId === day.id)
-      .sort(byScheduledTime);
-
-    const activityHours = items.reduce((sum, item) => sum + actDurationHours(item), 0);
-    let commuteMinutes = 0;
-    for (let i = 1; i < items.length; i += 1) {
-      const commute = state.commutes[commutePairKey(items[i - 1].id, items[i].id)] || getIncomingCommuteForActivity(items[i].id);
-      const selected = resolveSelectedCommuteDetails(commute);
-      if (selected?.durationMinutes) commuteMinutes += Number(selected.durationMinutes);
-    }
-
-    const pace = paceLabel(activityHours);
-    return `
-      <article class="itinerary-insight-card">
-        <h4>${esc(day.date)} • ${esc(day.city)}</h4>
-        <p><strong>${items.length}</strong> activities</p>
-        <p><strong>${activityHours.toFixed(1)}h</strong> planned activity time</p>
-        <p><strong>${commuteMinutes} min</strong> commute time</p>
-        <span class="pace-pill ${pace.className}">${pace.label}</span>
-      </article>
-    `;
-  });
-
-  els.itineraryInsights.innerHTML = cards.join('');
-}
-
 function renderItinerary() {
   renderFinalize();
   renderItineraryMode();
@@ -7328,7 +7067,7 @@ function renderFinalizeOpenItems() {
       : null;
     const placement = linkedActivity ? state.placements[linkedActivity.id] : null;
     const day = placement?.dayId ? state.days.find((d) => d.id === placement.dayId) : null;
-    const dateStr = item.activityDate || item.date || day?.date || '';
+    const dateStr = item.activityDate || item.departureDate || item.checkInDate || day?.date || '';
     let chipMonth = '—'; let chipDay = '—';
     if (dateStr) {
       const dt = parseYmdAsLocal(dateStr);
@@ -7337,12 +7076,12 @@ function renderFinalizeOpenItems() {
         chipDay = String(dt.getDate()).padStart(2, '0');
       }
     }
-    const chipTime = (item.activityTime || placement?.time || '').slice(0, 5) || '—';
+    const chipTime = (item.activityTime || item.departureTime || placement?.time || '').slice(0, 5) || '—';
 
-    const title = item.title || linkedActivity?.name || 'Untitled item';
+    const title = linkedActivity?.name || item.name || 'Untitled item';
     const missingLabel = item.type === 'activity'
       ? 'No booking ref'
-      : (item.type === 'flight' || item.type === 'transport' ? 'No confirmation' : 'No reservation');
+      : (item.type === 'transportation' ? 'No confirmation' : 'No reservation');
     const why = item.notes || linkedActivity?.why_it_fits || '';
     const priceUsd = Number((linkedActivity ? activityCardCostUsd(linkedActivity) : null) ?? item.budgetUsd ?? 0);
     const priceHtml = priceUsd > 0 ? ` <span class="price">$${Math.round(priceUsd).toLocaleString()}</span>` : '';
@@ -7398,8 +7137,7 @@ function renderFinalizeDayByDay() {
 
     const itemsHtml = items.map((a) => {
       const placement = state.placements[a.id] || {};
-      const startMins = minutesFromTime(parseTimeTo24(placement.time || actPreferredTime(a) || typeToTime(a.type)));
-      const endMins = startMins + Math.round(actDurationHours(a) * 60);
+      const { startMinutes: startMins, endMinutes: endMins } = getPlacementTimeRange(a, placement);
       const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
       const cat = mapTypeToFinalizeCat(a.type);
       const pending = activityHasPendingBooking(a.id);
@@ -7502,13 +7240,12 @@ function getItineraryRows() {
       const range = getPlacementTimeRange(activity, placement);
       const timeLabel = formatTimeRangeLabel(range.startMinutes, range.endMinutes);
       const location = actAddress(activity) || activity.city || '';
-      const locationQuery = location || `${activity.name} ${activity.city || ''}`;
-      const lat = Number(activity.location?.lat);
-      const lng = Number(activity.location?.lng);
+      const locationQuery = actAddress(activity) || `${activity.name} ${activity.city || ''}`.trim();
+      const coords = actCoords(activity);
       const navigateHref = activity.place_id
         ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(activity.place_id)}`
-        : (Number.isFinite(lat) && Number.isFinite(lng))
-          ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+        : coords
+          ? `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`
           : (location || activity.name)
             ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationQuery)}`
             : '';
@@ -8197,7 +7934,6 @@ function renderSavedItineraries() {
           state.currentItineraryId = null;
           state.itinerary = null;
           if (els.itineraryGrid) els.itineraryGrid.innerHTML = '';
-          if (els.itineraryInsights) els.itineraryInsights.innerHTML = '';
           updateCalendarControls();
         }
         await fetchSavedItineraries();
@@ -8212,12 +7948,12 @@ function renderSavedItineraries() {
 function hydrateLoadedItinerary(itinerary) {
   state.itinerary = itinerary;
   state.currentItineraryId = itinerary.id || null;
-  state.tripName = itinerary.tripName || state.tripName;
-  state.tripBudget = itinerary.tripBudget ?? state.tripBudget;
-  state.numTravelers = itinerary.numTravelers ?? state.numTravelers;
-  state.numChildren = itinerary.numChildren ?? state.numChildren;
+  state.tripName = itinerary.tripName || '';
+  state.tripBudget = itinerary.tripBudget ?? null;
+  state.numTravelers = itinerary.numTravelers ?? 1;
+  state.numChildren = itinerary.numChildren ?? 0;
   if (els.tripName) els.tripName.value = state.tripName;
-  if (els.tripBudget && state.tripBudget != null) els.tripBudget.value = state.tripBudget;
+  if (els.tripBudget) els.tripBudget.value = state.tripBudget ?? '';
   if (els.numTravelers) els.numTravelers.value = state.numTravelers;
   if (els.numChildren) els.numChildren.value = state.numChildren;
   state.bookingChecklist = Array.isArray(itinerary?.bookingChecklist?.checklist)
@@ -8299,6 +8035,41 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
   // When regenerating only specific cities, keep existing activities for unselected cities
   const regenSet = citiesToRegenerate ? new Set(citiesToRegenerate) : null;
   const cities = regenSet ? allCities.filter((c) => regenSet.has(c.name)) : allCities;
+
+  const lockedForApi = {};
+  Object.entries(lockedByCity).forEach(([city, acts]) => {
+    if (acts.length) {
+      lockedForApi[city] = acts.map(({ name, type, category, start_location, suggested_time, duration_hours }) =>
+        ({ name, type, category, start_location, suggested_time, duration_hours })
+      );
+    }
+  });
+
+  const payload = {
+    cities, travels,
+    profile: state.profile || loadProfile(),
+    budget: state.tripBudget,
+    numTravelers: state.numTravelers,
+    numChildren: state.numChildren,
+    tripId: state.currentItineraryId || null,
+    ...(Object.keys(lockedForApi).length && { lockedActivities: lockedForApi })
+  };
+
+  const res = await apiFetch('/api/plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+  if (!res.ok || !res.body) {
+    let msg = 'Failed to plan';
+    try {
+      const data = await res.json();
+      msg = data.error || msg;
+    } catch {}
+    throw new Error(msg);
+  }
+
   if (regenSet) {
     const lockedIds = new Set(Object.values(lockedByCity).flat().map((a) => a.id));
     const removedIds = new Set(
@@ -8326,49 +8097,14 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
     state.placements = {};
     state.arrangedSignatures = {};
   }
-
-  const lockedForApi = {};
-  Object.entries(lockedByCity).forEach(([city, acts]) => {
-    if (acts.length) {
-      lockedForApi[city] = acts.map(({ name, type, category, start_location, suggested_time, duration_hours }) =>
-        ({ name, type, category, start_location, suggested_time, duration_hours })
-      );
-    }
-  });
-
-  const payload = {
-    cities, travels,
-    profile: state.profile || loadProfile(),
-    budget: state.tripBudget,
-    numTravelers: state.numTravelers,
-    numChildren: state.numChildren,
-    tripId: state.currentItineraryId || null,
-    ...(Object.keys(lockedForApi).length && { lockedActivities: lockedForApi })
-  };
-
   renderActivities();
-
-  const res = await apiFetch('/api/plan', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-
-  if (!res.ok || !res.body) {
-    let msg = 'Failed to plan';
-    try {
-      const data = await res.json();
-      msg = data.error || msg;
-    } catch {}
-    throw new Error(msg);
-  }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   let completedCities = 0;
   let stepsDone = 0;
-  const failedCities = [];
+  const unfinishedCities = new Set(cities.map((c) => c.name));
 
   // Cities are planned in parallel and each takes minutes, so completed-city
   // count alone leaves the bar frozen. Count the four observable steps per city
@@ -8413,7 +8149,6 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
 
     // One city failing leaves the others usable, so surface it and keep reading.
     if (evt.type === 'city_error') {
-      failedCities.push(truncateLocation(evt.city, 40));
       cityPhase.delete(evt.city);
       advance();
       return;
@@ -8443,6 +8178,7 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
       renderActivities();
 
       completedCities += 1;
+      unfinishedCities.delete(evt.city);
       cityPhase.delete(evt.city);
       advance();
     }
@@ -8454,27 +8190,36 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
     }
   };
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
 
-    buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split('\n\n');
-    buffer = events.pop() || '';
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split('\n\n');
+      buffer = events.pop() || '';
 
-    for (const raw of events) {
-      const lines = raw.split('\n').filter((line) => line.startsWith('data: '));
-      if (!lines.length) continue;
-      const payloadText = lines.map((line) => line.slice(6)).join('\n');
-      await handleEvent(payloadText);
+      for (const raw of events) {
+        const lines = raw.split('\n').filter((line) => line.startsWith('data: '));
+        if (!lines.length) continue;
+        const payloadText = lines.map((line) => line.slice(6)).join('\n');
+        await handleEvent(payloadText);
+      }
     }
+  } finally {
+    // A city with no result is left out of the fingerprint, so Continue offers to plan it again.
+    const planned = step1Snapshot();
+    state.lastPlannedFingerprint = JSON.stringify({
+      ...planned,
+      cities: planned.cities.filter((c) => !unfinishedCities.has(c.name))
+    });
   }
 
-  if (failedCities.length) {
-    showErrorBanner(`Couldn't plan ${failedCities.join(' or ')}. The rest of your trip is ready — go back to Setup to retry.`);
+  if (unfinishedCities.size) {
+    const names = [...unfinishedCities].map((name) => truncateLocation(name, 40)).join(' or ');
+    showErrorBanner(`Couldn't plan ${names}. The rest of your trip is ready — go back to Setup to retry.`);
   }
 
-  state.lastPlannedFingerprint = step1Fingerprint();
   setStep(2);
 }
 
@@ -9193,7 +8938,7 @@ function hydrateFromSnapshot(snapshot) {
   state.bookingChecklistIssueMeta = snapshot.bookingChecklistIssueMeta || {};
 
   els.tripName.value = state.tripName;
-  if (els.tripBudget && state.tripBudget != null) els.tripBudget.value = state.tripBudget;
+  if (els.tripBudget) els.tripBudget.value = state.tripBudget ?? '';
   if (els.numTravelers) els.numTravelers.value = state.numTravelers;
   if (els.numChildren) els.numChildren.value = state.numChildren;
   renderCities();

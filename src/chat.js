@@ -3,7 +3,6 @@ const { extractText } = require('./services/llmJson');
 
 const SESSION_STORE = new Map();
 const MAX_SESSIONS = 500;
-const MODEL_CONTEXT_WINDOW_TOKENS = 200000;
 const COMPACT_THRESHOLD_TOKENS = 8000;
 const CHARS_PER_TOKEN = 4;
 
@@ -12,7 +11,6 @@ function createEmptySession(userId) {
     userId: userId || null,
     touchedAt: Date.now(),
     history: [],
-    tripContext: {},
     cachedSystemPrompt: null,
     contextHash: null
   };
@@ -41,24 +39,10 @@ function peekSession(sessionId) {
   return (sessionId && SESSION_STORE.get(sessionId)) || null;
 }
 
-function hashContext(context) {
-  return JSON.stringify(context);
-}
-
-function setTripContext(sessionId, context = {}) {
-  const session = getSession(sessionId);
-  if (!session) return null;
-  session.tripContext = {
-    ...(session.tripContext || {}),
-    ...(context || {})
-  };
-  return session;
-}
-
 function getCachedPrompt(sessionId, context, buildFn) {
   const session = getSession(sessionId);
   if (!session) return buildFn();
-  const hash = hashContext(context);
+  const hash = JSON.stringify(context);
   if (session.contextHash === hash && session.cachedSystemPrompt) {
     return session.cachedSystemPrompt;
   }
@@ -117,7 +101,13 @@ async function compactHistory(sessionId) {
 
   const keepTail = session.history.slice(-8);
   const head = session.history.slice(0, -8);
-  const summary = await summarizeHistory(head);
+  let summary;
+  try {
+    summary = await summarizeHistory(head);
+  } catch (err) {
+    console.error('[chat] history compaction failed, keeping full history:', err.message);
+    return false;
+  }
   const summaryText = summary || 'Prior discussion covered trip preferences and decisions. Continue with this context.';
 
   session.history = [
@@ -137,7 +127,6 @@ function clearSession(sessionId) {
 module.exports = {
   getSession,
   peekSession,
-  setTripContext,
   addMessage,
   getHistory,
   compactHistory,

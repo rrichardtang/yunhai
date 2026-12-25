@@ -100,10 +100,11 @@ async function observe({ userId, tripId = null, source = 'manual', candidates = 
       .filter(Boolean);
     if (!list.length) return;
 
-    const existing = store.loadAll(resolved);
-    const relevant = relevantRecords(existing, tripId);
+    const relevant = relevantRecords(store.loadAll(resolved), tripId);
     const ops = await reconcile({ existing: relevant, candidates: list, source, context: tripId ? `trip ${tripId}` : '' });
 
+    // Re-read: the call above takes seconds, and an edit made meanwhile must not be overwritten.
+    const existing = store.loadAll(resolved);
     if (ops === null) {
       // Reconciliation unavailable — degrade to plain dedup'd ADDs so we still learn.
       const next = computeRecords(existing, list.map((text) => ({ op: 'ADD', text, scope: 'user' })), { tripId, source });

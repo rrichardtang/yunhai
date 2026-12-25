@@ -138,19 +138,6 @@
     };
   }
 
-  function formatCitySuggestion(feature) {
-    const props = feature?.properties || {};
-    const name = String(props.name || '').trim();
-    const stateName = String(props.state || '').trim();
-    const country = String(props.country || '').trim();
-    if (!name) return null;
-    const detail = [stateName, country].filter(Boolean).join(', ');
-    return {
-      name,
-      label: detail ? `${name}, ${detail}` : name
-    };
-  }
-
   const api = {
     normalizeCity,
     normalizeCoordinate,
@@ -161,8 +148,7 @@
     resolveDateTime,
     normalizeCityLogistics,
     validateCityTimeline,
-    syncCityLegacyDates,
-    formatCitySuggestion
+    syncCityLegacyDates
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

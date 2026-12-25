@@ -1,14 +1,9 @@
-const fs = require('fs');
 const path = require('path');
 const store = require('./memory/store');
+const { readJson, writeJson } = require('./services/jsonStore');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const USERS_DIR = path.join(DATA_DIR, 'users');
+const USERS_DIR = path.join(__dirname, '..', 'data', 'users');
 const DEFAULT_USER_ID = 'default';
-
-function ensureDataDir() {
-  fs.mkdirSync(USERS_DIR, { recursive: true });
-}
 
 function resolveUserId(userId) {
   const resolved = userId == null ? DEFAULT_USER_ID : String(userId).trim();
@@ -32,23 +27,12 @@ function userPrefsPath(resolvedUserId) {
 // The user file is now the home of profileInstruction only; preferences and
 // constraints live in the memory store. Legacy fields are read for migration.
 function readUserFile(resolvedUserId) {
-  ensureDataDir();
-  const p = userPrefsPath(resolvedUserId);
-  try {
-    if (!fs.existsSync(p)) return null;
-    const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
-    return raw && typeof raw === 'object' ? raw : null;
-  } catch {
-    return null;
-  }
+  const raw = readJson(userPrefsPath(resolvedUserId), null);
+  return raw && typeof raw === 'object' ? raw : null;
 }
 
 function writeProfileInstruction(resolvedUserId, profileInstruction) {
-  ensureDataDir();
-  const p = userPrefsPath(resolvedUserId);
-  const tmp = `${p}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ profileInstruction: profileInstruction || '' }, null, 2));
-  fs.renameSync(tmp, p);
+  writeJson(userPrefsPath(resolvedUserId), { profileInstruction: profileInstruction || '' });
 }
 
 // One-time import of legacy {preferences,constraints} arrays into the store the
@@ -127,10 +111,6 @@ function recordEntry(resolvedUserId, type, text) {
   return load(resolvedUserId);
 }
 
-function recordConstraint(userId = DEFAULT_USER_ID, constraint) {
-  return recordEntry(resolveUserId(userId), 'constraint', constraint);
-}
-
 function recordPreference(userId = DEFAULT_USER_ID, preference) {
   return recordEntry(resolveUserId(userId), 'preference', preference);
 }
@@ -154,4 +134,4 @@ function reset(userId = DEFAULT_USER_ID) {
   return load(resolved);
 }
 
-module.exports = { load, save, recordConstraint, recordPreference, getSummary, getProfileInstruction, reset, resolveUserId, DEFAULT_USER_ID };
+module.exports = { load, save, recordPreference, getSummary, getProfileInstruction, reset, resolveUserId, DEFAULT_USER_ID };

@@ -50,7 +50,7 @@ function register(app) {
 
       const parsedState = JSON.parse(Buffer.from(stateRaw, 'base64url').toString('utf8'));
       const userId = String(parsedState?.userId || '').trim();
-      if (!userId) return res.status(400).send('Invalid OAuth state');
+      if (!userId || userId !== parseUserId(getAuthedUserId(req))) return res.status(400).send('Invalid OAuth state');
 
       const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig();
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {

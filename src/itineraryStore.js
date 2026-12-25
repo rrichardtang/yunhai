@@ -1,36 +1,19 @@
-const fs = require('fs');
 const path = require('path');
+const { readJson, writeJson } = require('./services/jsonStore');
 const { debugLog } = require('./services/debugLog');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const STORE_PATH = path.join(DATA_DIR, 'itineraries.json');
+const STORE_PATH = path.join(__dirname, '..', 'data', 'itineraries.json');
 const MAX_ITEMS_PER_USER = 50;
 
-function ensureStoreFile() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(STORE_PATH)) {
-    fs.writeFileSync(STORE_PATH, JSON.stringify({ latestByUser: {}, items: [] }, null, 2));
-  }
-}
-
 function readStore() {
-  ensureStoreFile();
-  try {
-    const raw = fs.readFileSync(STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    const items = Array.isArray(parsed.items) ? parsed.items : [];
-    const latestByUser = parsed.latestByUser && typeof parsed.latestByUser === 'object' ? parsed.latestByUser : {};
-    return { latestByUser, items };
-  } catch {
-    return { latestByUser: {}, items: [] };
-  }
+  const parsed = readJson(STORE_PATH, {});
+  const items = Array.isArray(parsed.items) ? parsed.items : [];
+  const latestByUser = parsed.latestByUser && typeof parsed.latestByUser === 'object' ? parsed.latestByUser : {};
+  return { latestByUser, items };
 }
 
 function writeStore(store) {
-  ensureStoreFile();
-  const tmp = `${STORE_PATH}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
-  fs.renameSync(tmp, STORE_PATH);
+  writeJson(STORE_PATH, store);
 }
 
 function createId() {

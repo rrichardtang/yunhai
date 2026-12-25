@@ -289,3 +289,21 @@ test('a cache entry written with photo support short-circuits the fetch', async 
   assert.equal(activity.imageUrl, PHOTO_URI);
   assert.equal(calls.length, 0, 'expected no network calls on a complete cache hit');
 });
+
+test('a coordinate-only entry does not stand in for a full venue lookup', async () => {
+  process.env.GOOGLE_MAPS_API_KEY = 'test-key';
+  const name = venue('Old Town H');
+  stubFetch(() => searchResponse());
+  await enrichWithPlaceDetails([{ name, venue_name: null, type: 'neighborhood' }], 'Lijiang');
+  assert.equal(placesCache.get(name, 'Lijiang').minimal, true);
+
+  const calls = stubFetch((url) => (
+    url.includes(':searchText')
+      ? searchResponse({ photos: [{ name: 'places/p1/photos/ph1' }] })
+      : { ok: true, json: async () => ({ photoUri: PHOTO_URI }) }
+  ));
+  const activity = { name, venue_name: name, type: 'landmark' };
+  await enrichWithPlaceDetails([activity], 'Lijiang');
+  assert.equal(activity.imageUrl, PHOTO_URI);
+  assert.ok(calls.length > 0);
+});

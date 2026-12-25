@@ -79,6 +79,24 @@ test('no key and no coords resolves to null, never a fabricated value', async ()
   assert.equal(r.minutes, null);
 });
 
+test('a transient failure is not cached as "no route"', async () => {
+  process.env.GOOGLE_MAPS_API_KEY = 'test-key';
+  const from = mkAct('I', 40, 40 + Math.random());
+  const to = mkAct('J', 41, 40);
+  const failures = [
+    async () => { throw new Error('timeout'); },
+    async () => ({ ok: false, status: 503 }),
+    async () => ({ ok: true, json: async () => ({ status: 'OVER_QUERY_LIMIT' }) })
+  ];
+  for (const failure of failures) {
+    global.fetch = failure;
+    const r = await getFastestCommuteWithSource(from, to);
+    assert.deepEqual(r.sources, ['live-fail', 'live-fail', 'live-fail']);
+  }
+  stubFetchByMode({ transit: elementResponse('OK', 12) });
+  assert.deepEqual(await getFastestCommuteWithSource(from, to), { minutes: 12, sources: ['live-ok'] });
+});
+
 // --- Inter-city transfer timing ---
 
 const { buildCityTravelTiming } = require('./services/distanceMatrix');

@@ -1,14 +1,11 @@
 const fs = require('fs');
 const path = require('path');
+const { readJson, writeJson } = require('../services/jsonStore');
 
 const MEMORY_DIR = path.join(__dirname, '..', '..', 'data', 'memory');
 const MAX_PREFERENCES = 30;
 const MAX_CONSTRAINTS = 20;
 const VALID_SOURCES = new Set(['chat', 'decline', 'arrange', 'profile', 'manual']);
-
-function ensureDir() {
-  fs.mkdirSync(MEMORY_DIR, { recursive: true });
-}
 
 function filePath(resolvedUserId) {
   return path.join(MEMORY_DIR, `${resolvedUserId}.json`);
@@ -54,24 +51,13 @@ function exists(resolvedUserId) {
 }
 
 function loadAll(resolvedUserId) {
-  ensureDir();
-  const p = filePath(resolvedUserId);
-  if (!fs.existsSync(p)) return [];
-  try {
-    const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-    return Array.isArray(parsed?.records) ? parsed.records.map(coerce).filter(Boolean) : [];
-  } catch {
-    return [];
-  }
+  const { records } = readJson(filePath(resolvedUserId), {});
+  return Array.isArray(records) ? records.map(coerce).filter(Boolean) : [];
 }
 
 function saveAll(resolvedUserId, records) {
-  ensureDir();
-  const p = filePath(resolvedUserId);
-  const tmp = `${p}.tmp`;
   const clean = (Array.isArray(records) ? records : []).map(coerce).filter(Boolean);
-  fs.writeFileSync(tmp, JSON.stringify({ records: clean }, null, 2));
-  fs.renameSync(tmp, p);
+  writeJson(filePath(resolvedUserId), { records: clean });
   return clean;
 }
 

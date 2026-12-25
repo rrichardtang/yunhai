@@ -17,7 +17,8 @@ const { schedule } = require('../services/arrangeScheduler');
 const { buildCityTravelTiming } = require('../services/distanceMatrix');
 const arrangeTelemetry = require('../services/arrangeTelemetry');
 const { extractText, tryParseJsonObject } = require('../services/llmJson');
-const { enrichWithPlaceDetails, formatOpeningHoursFromPlaces, PRICE_LEVEL_MAP } = require('../services/placesEnrich');
+const { enrichWithPlaceDetails, hasCoords, formatOpeningHoursFromPlaces, PRICE_LEVEL_MAP } = require('../services/placesEnrich');
+const { asyncHandler } = require('../middleware/asyncHandler');
 const { debugLog } = require('../services/debugLog');
 
 const ACTIVITY_REFINE_MODEL = 'gpt-5.4-mini';
@@ -179,7 +180,7 @@ function applyCostShapeToUpdates(activity, updates) {
 }
 
 function register(app) {
-  app.get('/api/places/resolve', async (req, res) => {
+  app.get('/api/places/resolve', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const q = String(req.query.q || '').trim();
     const city = String(req.query.city || '').trim();
@@ -192,9 +193,9 @@ function register(app) {
     const response = await searchPlaceText(city ? `${q}, ${city}` : q);
     if (!response.error) placesCacheSet(cacheKey, response);
     return res.json(response);
-  });
+  }));
 
-  app.post('/api/activity/add', async (req, res) => {
+  app.post('/api/activity/add', asyncHandler(async (req, res) => {
     const addStartTs = Date.now();
     const { name, city, why = '', cost = null, costType = 'per_person', tripId = null } = req.body || {};
     debugLog('activity-add', `INBOUND name="${name || ''}" city="${city || ''}" why_chars=${(why || '').length}`);
@@ -268,7 +269,7 @@ Return ONLY valid JSON (no markdown fences): a single activity object matching t
 
     debugLog('activity-add', `DONE name="${activity.name}" grounded=${grounded} elapsed_ms=${Date.now() - addStartTs}`);
     return res.json({ activity });
-  });
+  }));
 
   app.post('/api/activity/refine', async (req, res) => {
     const refineStartTs = Date.now();
@@ -371,7 +372,7 @@ Return ONLY a JSON object containing the fields that should change. Preserve all
     }
   });
 
-  app.post('/api/activity/replace', async (req, res) => {
+  app.post('/api/activity/replace', asyncHandler(async (req, res) => {
     const replaceStartTs = Date.now();
     if (!process.env.ANTHROPIC_API_KEY) {
       debugLog('activity-replace', `REJECT reason=anthropic_key_missing`);
@@ -446,9 +447,8 @@ Return ONLY valid JSON (no markdown fences):
       let normalized = normalizeActivity(parsed.activity, activity.city);
       await enrichWithPlaceDetails([normalized], activity.city);
 
-      const coordsOk = (a) => Number.isFinite(Number(a?.location?.lat)) && Number.isFinite(Number(a?.location?.lng));
       let unverified = false;
-      if (!coordsOk(normalized) && process.env.GOOGLE_MAPS_API_KEY) {
+      if (!hasCoords(normalized) && process.env.GOOGLE_MAPS_API_KEY) {
         debugLog('activity-replace', `RETRY name="${normalized?.name || ''}" reason=venue_not_found_on_maps`);
         const retryResponse = await anthropic.messages.create({
           model: 'claude-sonnet-4-6',
@@ -464,7 +464,7 @@ Return ONLY valid JSON (no markdown fences):
         if (retryParsed?.activity && typeof retryParsed.activity === 'object') {
           const retryNormalized = normalizeActivity(retryParsed.activity, activity.city);
           await enrichWithPlaceDetails([retryNormalized], activity.city);
-          if (coordsOk(retryNormalized)) normalized = retryNormalized;
+          if (hasCoords(retryNormalized)) normalized = retryNormalized;
           else unverified = true;
         } else {
           unverified = true;
@@ -478,19 +478,19 @@ Return ONLY valid JSON (no markdown fences):
       // Detached: reconciliation must not delay the replacement response.
       observe({ userId: resolvedUserId, tripId, source: 'decline', candidates: declineSignals });
 
-      debugLog('activity-replace', `DONE name="${normalized?.name || ''}" has_coords=${coordsOk(normalized)} unverified=${unverified} elapsed_ms=${Date.now() - replaceStartTs}`);
+      debugLog('activity-replace', `DONE name="${normalized?.name || ''}" has_coords=${hasCoords(normalized)} unverified=${unverified} elapsed_ms=${Date.now() - replaceStartTs}`);
       return res.json(unverified ? { activity: normalized, unverified: true } : { activity: normalized });
     } catch (error) {
       debugLog('activity-replace', `ERROR msg="${error?.message || error}" elapsed_ms=${Date.now() - replaceStartTs}`);
       return res.status(500).json({ error: error.message || 'Failed to replace activity' });
     }
-  });
+  }));
 
   app.get('/api/arrange-config', (_req, res) => {
     res.json({ categoryDefaults: DEFAULT_ACTIVITY_CATEGORY_CONFIG });
   });
 
-  app.post('/api/arrange', async (req, res) => {
+  app.post('/api/arrange', asyncHandler(async (req, res) => {
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(503).json({ error: 'Anthropic API key not configured' });
     }
@@ -640,9 +640,9 @@ Return ONLY valid JSON (no markdown fences):
       if (debugMode && error.diagnostic) body.diagnostic = error.diagnostic;
       return res.status(500).json(body);
     }
-  });
+  }));
 
-  app.post('/api/plan', async (req, res) => {
+  app.post('/api/plan', asyncHandler(async (req, res) => {
     const planStartTs = Date.now();
     const { cities, travels, profile, budget, numTravelers, numChildren, lockedActivities, tripId = null } = req.body || {};
     debugLog('plan', `INBOUND cities=${Array.isArray(cities) ? cities.length : 'N/A'} travelers=${numTravelers || 1} children=${numChildren || 0} budget=${budget || 'none'}`);
@@ -677,7 +677,7 @@ Return ONLY valid JSON (no markdown fences):
     // minutes, for a dense multi-city trip. The comment frames keep intermediaries
     // from idling the connection out and let the client tell "slow" from "dead".
     const heartbeat = setInterval(() => res.write(': ping\n\n'), PLAN_HEARTBEAT_MS);
-    req.on('close', () => clearInterval(heartbeat));
+    res.on('close', () => clearInterval(heartbeat));
 
     const failures = [];
 
@@ -754,7 +754,7 @@ Return ONLY valid JSON (no markdown fences):
       clearInterval(heartbeat);
       res.end();
     }
-  });
+  }));
 }
 
 module.exports = { register, groundActivityToPlace, applyCostShapeToUpdates };

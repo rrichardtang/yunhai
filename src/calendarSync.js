@@ -1,6 +1,6 @@
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { readJson, writeJson } = require('./services/jsonStore');
 const { fetchWithTimeout } = require('./services/fetchWithTimeout');
 const { parseClockTime } = require('../shared/timeHelpers');
 const { activityLocationLabel } = require('./services/calendarShared');
@@ -8,25 +8,6 @@ const { activityLocationLabel } = require('./services/calendarShared');
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const TOKENS_PATH = path.join(DATA_DIR, 'google-calendar-tokens.json');
 const SYNC_STATE_PATH = path.join(DATA_DIR, 'calendar-sync-state.json');
-
-function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-
-function readJson(filePath, fallback) {
-  ensureDataDir();
-  if (!fs.existsSync(filePath)) return fallback;
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(filePath, value) {
-  ensureDataDir();
-  fs.writeFileSync(filePath, JSON.stringify(value, null, 2));
-}
 
 function buildCalendarItems(itinerary = {}, { metadataMode = 'compact' } = {}) {
   const items = [];

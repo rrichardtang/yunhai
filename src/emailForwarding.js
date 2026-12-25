@@ -1,35 +1,16 @@
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Resend } = require('resend');
+const { readJson, writeJson } = require('./services/jsonStore');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const ROUTING_PATH = path.join(DATA_DIR, 'email-routing.json');
-
-function ensureRoutingFile() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(ROUTING_PATH)) {
-    fs.writeFileSync(ROUTING_PATH, JSON.stringify({ users: {}, aliases: {} }, null, 2));
-  }
-}
+const ROUTING_PATH = path.join(__dirname, '..', 'data', 'email-routing.json');
 
 function readRouting() {
-  ensureRoutingFile();
-  try {
-    const raw = fs.readFileSync(ROUTING_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    return {
-      users: parsed?.users && typeof parsed.users === 'object' ? parsed.users : {},
-      aliases: parsed?.aliases && typeof parsed.aliases === 'object' ? parsed.aliases : {}
-    };
-  } catch {
-    return { users: {}, aliases: {} };
-  }
-}
-
-function writeRouting(next) {
-  ensureRoutingFile();
-  fs.writeFileSync(ROUTING_PATH, JSON.stringify(next, null, 2));
+  const parsed = readJson(ROUTING_PATH, {});
+  return {
+    users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {},
+    aliases: parsed.aliases && typeof parsed.aliases === 'object' ? parsed.aliases : {}
+  };
 }
 
 function deriveAlias(userId) {
@@ -55,7 +36,7 @@ function getOrCreateForwardingAddress(userId, userEmail = '') {
     updatedAt: new Date().toISOString()
   };
   routing.aliases[alias] = userId;
-  writeRouting(routing);
+  writeJson(ROUTING_PATH, routing);
 
   return `${alias}@${domain}`;
 }
@@ -85,6 +66,16 @@ function firstMatch(pattern, text = '') {
   return m ? String(m[1] || '').trim() : '';
 }
 
+// The word after a label is usually prose ("Confirmation number: ABC123"), so a code must contain a
+// digit or be all capitals. The lookahead keeps "booking confirmation 8841223" from being consumed
+// as label + code before "confirmation" is tried as the label.
+const CODE_LABEL = /\b(?:confirmation|booking|reservation|reference|record locator|pnr)\b(?:\s+(?:number|code|reference|ref|no|id|is)\b)*[^A-Za-z0-9]{0,8}(?=((?!\d{4}-\d{2}-\d{2})[A-Za-z0-9-]{5,12})(?![A-Za-z0-9-]))/gi;
+
+function parseConfirmationCode(text) {
+  const candidates = [...text.matchAll(CODE_LABEL)].map((m) => m[1]);
+  return candidates.find((c) => /\d/.test(c)) || candidates.find((c) => c === c.toUpperCase()) || '';
+}
+
 function parseBookingEmail({ subject = '', text = '', html = '' } = {}) {
   const raw = `${subject}\n${text || ''}\n${html || ''}`;
   const compact = raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -92,7 +83,7 @@ function parseBookingEmail({ subject = '', text = '', html = '' } = {}) {
   if (!compact) return [];
 
   const dateRange = compact.match(/(\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}).{0,40}(\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/);
-  const confirmationCode = firstMatch(/(?:confirmation|booking|reservation|record locator|pnr)[^A-Za-z0-9]{0,8}([A-Z0-9-]{5,12})/i, compact);
+  const confirmationCode = parseConfirmationCode(compact);
 
   const entries = [];
   if (/\bflight\b|\bairline\b|\bboarding\b|\bpnr\b/.test(lower)) {

@@ -1,31 +1,15 @@
-const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
+const { readJson, writeJson } = require('./services/jsonStore');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const STORE_PATH = path.join(DATA_DIR, 'invite-codes.json');
-
-function ensureStoreFile() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(STORE_PATH)) fs.writeFileSync(STORE_PATH, JSON.stringify({ codes: [] }, null, 2));
-}
+const STORE_PATH = path.join(__dirname, '..', 'data', 'invite-codes.json');
 
 function readStore() {
-  ensureStoreFile();
-  try {
-    const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
-    return { codes: Array.isArray(parsed.codes) ? parsed.codes : [] };
-  } catch {
-    return { codes: [] };
-  }
+  const { codes } = readJson(STORE_PATH, {});
+  return { codes: Array.isArray(codes) ? codes : [] };
 }
 
-function writeStore(store) {
-  ensureStoreFile();
-  const tmp = `${STORE_PATH}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
-  fs.renameSync(tmp, STORE_PATH);
-}
+const writeStore = (store) => writeJson(STORE_PATH, store);
 
 function normalizeCode(raw) {
   return String(raw || '').trim().toUpperCase();

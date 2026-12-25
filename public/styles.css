@@ -584,25 +584,6 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .place-autocomplete-fallback { display: none; }
 .tp-place-autocomplete { display: block; width: 100%; min-width: 0; position: relative; z-index: 30; }
 .city-autocomplete { position: relative; }
-.city-suggestions {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0; right: 0;
-  z-index: 30;
-  background: var(--base-light);
-  border: 1px solid var(--secondary-light);
-  border-radius: 14px;
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-}
-.city-suggestion-item {
-  display: block; width: 100%; text-align: left;
-  border: 0; border-radius: 0;
-  background: transparent; color: var(--text);
-  padding: 10px 14px; font-weight: 600;
-}
-.city-suggestion-item + .city-suggestion-item { border-top: 1px solid var(--secondary-light); }
-.city-suggestion-item:hover, .city-suggestion-item.active { background: var(--accent-soft); }
 
 /* ── Review toolbar ── */
 .review-toolbar {
@@ -2006,35 +1987,6 @@ body.overlay-active #chatWidget {
 
 /* ── Nav hint ── */
 
-/* ── Itinerary insights ── */
-.itinerary-insights {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.itinerary-insight-card {
-  border: 1px solid var(--secondary-light);
-  border-radius: 14px;
-  background: var(--base-light);
-  padding: 14px;
-  box-shadow: var(--shadow-sm);
-}
-.itinerary-insight-card h4 { margin: 0 0 6px; }
-.itinerary-insight-card p { margin: 0 0 4px; font-size: .92rem; }
-.pace-pill {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 3px 10px;
-  font-size: .78rem;
-  font-weight: 700;
-  background: #dbeafe;
-  color: #1e40af;
-}
-.pace-pill.pace-light { background: #dcfce7; color: #166534; }
-.pace-pill.pace-balanced { background: #fef3c7; color: #92400e; }
-.pace-pill.pace-packed { background: #fee2e2; color: #991b1b; }
-
 /* ── My trips / saved itineraries ── */
 .my-trips-panel {
   margin-top: 18px;
@@ -3371,18 +3323,6 @@ button.secondary:hover:not(:disabled) {
   text-transform: uppercase;
   color: var(--text-500);
 }
-
-/* City suggestions dropdown */
-.city-suggestions {
-  background: var(--paper-1);
-  border: 1px solid var(--hair-strong);
-  border-radius: var(--r-md);
-  box-shadow: var(--sh-md);
-}
-.city-suggestion-item { padding: 9px 14px; font-weight: 500; font-size: 13.5px; color: var(--text-900); }
-.city-suggestion-item:hover,
-.city-suggestion-item.active { background: var(--accent-soft); }
-.city-suggestion-item + .city-suggestion-item { border-top: 1px solid var(--hair); }
 
 /* Floating step nav — paper-1 pill, hair-strong border, sh-lg shadow */
 .sticky-nav {

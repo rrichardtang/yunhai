@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { actCostUsd, actCostType, actDurationHours } = require('../public/js/activityCard.js');
+const { actCostUsd, actCostType, actDurationHours, googleMapsLinkHtml } = require('../public/js/activityCard.js');
 
 test('cost accessors read both the nested and the legacy flat shape', () => {
   assert.strictEqual(actCostUsd({ cost: { estimated_usd: 90, type: 'per_person' } }), 90);
@@ -32,4 +32,11 @@ test('actDurationHours prefers the nested timing shape and falls back cleanly', 
   assert.strictEqual(actDurationHours({ timing: {} }), 1, 'nested-but-empty uses the 60min default');
   assert.strictEqual(actDurationHours({ duration_hours: 3 }), 3);
   assert.strictEqual(actDurationHours(null, 2), 2);
+});
+
+test('an activity without coordinates links to a name search, not to 0,0', () => {
+  // Number(null) is 0, so a null lat/lng used to produce query=0,0, a point off West Africa.
+  const unlocated = googleMapsLinkHtml({ name: 'Casa Lucio', city: 'Madrid', location: { lat: null, lng: null } });
+  assert.match(unlocated, /query=Casa%20Lucio%2C%20Madrid/);
+  assert.match(googleMapsLinkHtml({ name: 'X', location: { lat: 40.4, lng: -3.7 } }), /query=40\.4,-3\.7/);
 });

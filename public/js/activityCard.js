@@ -76,15 +76,21 @@
     return links.find((l) => /getyourguide/i.test(l?.site || '')) || links.find((l) => /viator/i.test(l?.site || '')) || null;
   }
 
+  function actCoords(activity = {}) {
+    const { lat, lng } = activity.location || {};
+    if (lat == null || lng == null) return null;
+    const coords = { lat: Number(lat), lng: Number(lng) };
+    return Number.isFinite(coords.lat) && Number.isFinite(coords.lng) ? coords : null;
+  }
+
   function googleMapsLinkHtml(activity = {}) {
     const venue = activity.venue_name || activity.name;
     if (!venue) return '';
-    const lat = Number(activity.location?.lat);
-    const lng = Number(activity.location?.lng);
+    const coords = actCoords(activity);
     const url = activity.place_id
       ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(activity.place_id)}`
-      : (Number.isFinite(lat) && Number.isFinite(lng))
-        ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
+      : coords
+        ? `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`
         : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activity.city ? `${venue}, ${activity.city}` : venue)}`;
     return `<a href="${url}" target="_blank" rel="noopener" class="badge badge-maps" title="Open in Google Maps" aria-label="Google Maps"><i class="ph-bold ph-map-pin" aria-hidden="true"></i></a>`;
   }
@@ -122,6 +128,7 @@
     actDurationHours,
     actPreferredTime,
     actAddress,
+    actCoords,
     actCostUsd,
     actCostType,
     actBookingType,

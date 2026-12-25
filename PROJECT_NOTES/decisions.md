@@ -1228,3 +1228,20 @@ Browser behaviour is provably unchanged (verified in a `vm` sandbox with `window
 namespace object and spread globals both still attach), and `felix-the-fixer` confirmed no bundler
 or `module` shim exists that could make the guard fire in the browser. The CLAUDE.md clause itself
 is left as-is pending the owner's call — the code now contradicts it, which is worth resolving.
+
+## [2026-12-25] Corrupt data files are set aside, never replaced silently
+**Decision:** `services/jsonStore.js` renames an unparseable file to `<file>.corrupt-<ts>`, logs it and
+continues with the fallback. Read errors other than "missing" are thrown.
+**Reasoning:** Each store returned an empty value on any read error, so the next write replaced every
+user's data with one record. One shared helper fixes it for all stores.
+**Alternatives rejected:** Refusing to start or serve on a corrupt file: one bad file would take every
+user down. Per-store fixes: the same bug in eight places.
+**Tradeoffs:** The app keeps running and looks empty until someone sees the log and restores the file.
+
+## [2026-12-25] Tests follow the live browser code instead of a server-side copy
+**Decision:** Deleted `src/cityDropdownValidation.js` and `src/findLockedOverlaps.js`; moved
+`findLockedOverlaps` from `app.js` to `public/js/arrangeView.js` and pointed both test files there.
+**Reasoning:** Nothing in production imported the copies, so their tests could pass while the real
+code was broken. Follows decisions [2026-09-12]: pure logic may leave `app.js`.
+**Alternatives rejected:** Keeping both copies in step by hand.
+**Tradeoffs:** `arrangeView.js` now requires `shared/timeHelpers` when loaded in Node.

@@ -1,5 +1,5 @@
 const Anthropic = require('@anthropic-ai/sdk');
-const { extractText } = require('../services/llmJson');
+const { extractText, stripCodeFences } = require('../services/llmJson');
 const semaphore = require('../middleware/llmSemaphore');
 
 const RECONCILE_MODEL = 'claude-haiku-4-5';
@@ -38,8 +38,7 @@ Return ONLY JSON, no markdown:
 
 function parseOps(raw) {
   try {
-    const stripped = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-    const parsed = JSON.parse(stripped);
+    const parsed = JSON.parse(stripCodeFences(raw));
     return Array.isArray(parsed?.ops) ? parsed.ops : [];
   } catch {
     return null;
