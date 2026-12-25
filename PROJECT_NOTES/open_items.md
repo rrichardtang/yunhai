@@ -8,13 +8,11 @@ fake Calendar API only.
 every event once more and deletes the old ones, because old records were keyed by content.
 **Next action:** Connect, sync, edit and remove an activity, sync again, then sync over an hour later.
 
-## [2026-12-25] Saved-trips list and Trip Health panel are not on any page
+## [2026-12-25] Detailed Trip Health panel is not on any page
 **Status:** Pending input
-**Description:** `public/app.js` renders into `savedItineraries`, `tripHealthSummary` and
-`tripHealthIssues` and scrolls to `tripHealthSection`, but no HTML has those ids, so neither can appear.
-`itineraryGrid` is also missing and only ever cleared.
-**Context:** Found while building the lint rules. The Trip Health badge and popover are separate and work.
-**Next action:** Owner decides: put them back on a page, or delete the code.
+**Description:** `public/app.js` renders into `tripHealthSummary` and `tripHealthIssues` and scrolls to
+`tripHealthSection`, but no HTML has those ids. The Trip Health badge and popover are separate and work.
+**Next action:** Owner decides: put it back on a page, or delete the code.
 
 ## [2026-12-25] Leftovers from the venue lint review
 **Status:** Deferred

@@ -2007,13 +2007,6 @@ body.overlay-active #chatWidget {
   margin-left: 6px;
 }
 .draft-item { border-color: #fde68a; background: #fffbeb; }
-.saved-itineraries-panel {
-  margin-top: 14px;
-  border: 1px solid var(--secondary-light);
-  border-radius: 16px;
-  background: var(--secondary-light);
-  padding: 16px;
-}
 .saved-itineraries-list { display: flex; flex-direction: column; gap: 10px; }
 .saved-itinerary-item {
   display: flex;
@@ -2025,10 +2018,6 @@ body.overlay-active #chatWidget {
   border-radius: 14px;
   background: var(--base-light);
   box-shadow: var(--shadow-sm);
-}
-.saved-itinerary-item.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(42, 125, 225, .12);
 }
 .saved-itinerary-item h4 { margin: 0 0 4px; }
 .saved-itinerary-item p { margin: 0; font-size: .9rem; color: var(--text-muted); }
@@ -2231,7 +2220,7 @@ body.overlay-active #chatWidget {
 /* ── Print ── */
 @media print {
   .topbar, .mode-toggle, .steps, .step-panel, #chatWidget,
-  .itinerary-mode-toolbar, .saved-itineraries-panel, #downloadCalendarBtn, .sticky-nav {
+  .itinerary-mode-toolbar, #downloadCalendarBtn, .sticky-nav {
     display: none !important;
   }
   body, .container, .panel, #itineraryModeView {
@@ -3366,8 +3355,10 @@ button.secondary:hover:not(:disabled) {
   border-radius: var(--r-lg);
   background: var(--paper-1);
   padding: 18px;
-  margin-top: 18px;
+  margin-bottom: 18px;
 }
+.older-trips summary { cursor: pointer; font-size: .9rem; color: var(--text-muted); }
+.older-trips[open] summary { margin-bottom: 10px; }
 
 /* =====================================================================
    STAGE 5b — Setup city accordion (collapsed list + expanded tabs)

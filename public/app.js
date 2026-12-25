@@ -117,13 +117,11 @@ const els = {
   stagingArea: document.getElementById('stagingArea'),
   backToReviewBtn: document.getElementById('backToReviewBtn'),
   generateBtn: document.getElementById('generateBtn'),
-  itineraryGrid: document.getElementById('itineraryGrid'),
   downloadCalendarBtn: document.getElementById('downloadCalendarBtn'),
   calendarMetadataMode: document.getElementById('calendarMetadataMode'),
   connectGoogleCalendarBtn: document.getElementById('connectGoogleCalendarBtn'),
   syncGoogleCalendarBtn: document.getElementById('syncGoogleCalendarBtn'),
   calendarSyncStatus: document.getElementById('calendarSyncStatus'),
-  savedItineraries: document.getElementById('savedItineraries'),
   editBtn: document.getElementById('editBtn'),
   apiBanner: document.getElementById('apiBanner'),
   signInBtn: document.getElementById('signInBtn'),
@@ -2034,7 +2032,6 @@ function scheduleChecklistAutosave() {
 function clearItineraryColumns() {
   els.dayColumns.innerHTML = '';
   els.stagingArea.innerHTML = '';
-  if (els.itineraryGrid) els.itineraryGrid.innerHTML = '';
 }
 
 function renderTripHealthBadge() {
@@ -7891,63 +7888,6 @@ async function fetchSavedItineraries() {
   }
 }
 
-function renderSavedItineraries() {
-  if (!els.savedItineraries) return;
-  if (!state.savedItineraries.length) {
-    els.savedItineraries.innerHTML = '<p class="muted-text">No saved itineraries yet.</p>';
-    return;
-  }
-
-  els.savedItineraries.innerHTML = state.savedItineraries.map((item) => {
-    const generatedDate = item.generatedAt
-      ? new Date(item.generatedAt).toLocaleString()
-      : 'Unknown date';
-    const isCurrent = item.id === state.currentItineraryId;
-    return `
-      <article class="saved-itinerary-item ${isCurrent ? 'active' : ''}">
-        <div>
-          <h4>${esc(item.tripName || 'Untitled Trip')}</h4>
-          <p>${esc(generatedDate)} • ${Number(item.days || 0)} days • ${Number(item.activityCount || 0)} activities</p>
-        </div>
-        <div class="saved-itinerary-actions">
-          <button type="button" class="secondary" data-load-itinerary="${esc(item.id)}">Open</button>
-          <button type="button" class="icon-btn red" data-delete-itinerary="${esc(item.id)}" title="Delete itinerary"><i class="ph-bold ph-trash" aria-hidden="true"></i></button>
-        </div>
-      </article>
-    `;
-  }).join('');
-
-  els.savedItineraries.querySelectorAll('[data-load-itinerary]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      loadItineraryById(btn.dataset.loadItinerary);
-    });
-  });
-
-  els.savedItineraries.querySelectorAll('[data-delete-itinerary]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.deleteItinerary;
-      if (!id) return;
-      const confirmed = await showConfirmDialog('Delete itinerary?', 'This saved itinerary will be permanently deleted.', 'Delete');
-      if (!confirmed) return;
-
-      try {
-        const res = await apiFetch(`/api/itinerary/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        if (!res.ok) throw new Error('Failed to delete itinerary');
-        if (state.currentItineraryId === id) {
-          state.currentItineraryId = null;
-          state.itinerary = null;
-          if (els.itineraryGrid) els.itineraryGrid.innerHTML = '';
-          updateCalendarControls();
-        }
-        await fetchSavedItineraries();
-        renderSavedItineraries();
-      } catch {
-        showErrorBanner('Could not delete itinerary.');
-      }
-    });
-  });
-}
-
 function hydrateLoadedItinerary(itinerary) {
   state.itinerary = itinerary;
   state.currentItineraryId = itinerary.id || null;
@@ -7995,7 +7935,7 @@ async function loadItineraryById(id) {
 
     hydrateLoadedItinerary(data.itinerary);
     await fetchSavedItineraries();
-    renderSavedItineraries();
+    renderMyTrips();
     ensureChatSessionId();
     await restoreChatHistory();
     await hydrateAttachmentsForItinerary(state.currentItineraryId);
@@ -8299,7 +8239,7 @@ async function generateItinerary() {
   renderItinerary();
   clearSnapshot();
   await fetchSavedItineraries();
-  renderSavedItineraries();
+  renderMyTrips();
   setStep(4);
 }
 
@@ -9019,11 +8959,18 @@ function tripRowMarkup(trip) {
     </article>`;
 }
 
+const RECENT_TRIPS_SHOWN = 3;
+
 // Renders trip rows into listEl and wires actions. onPick fires after a trip is
 // opened/resumed; onChange fires after a deletion (so callers can re-render/close).
 function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
-  const snapshot = trips.find((t) => t.type === 'draft')?.snapshot || null;
-  listEl.innerHTML = trips.map(tripRowMarkup).join('');
+  const drafts = trips.filter((t) => t.type === 'draft');
+  const saved = trips.filter((t) => t.type === 'saved');
+  const snapshot = drafts[0]?.snapshot || null;
+  const older = saved.slice(RECENT_TRIPS_SHOWN);
+  listEl.innerHTML = [...drafts, ...saved.slice(0, RECENT_TRIPS_SHOWN)].map(tripRowMarkup).join('') + (older.length
+    ? `<details class="older-trips"><summary>Show ${older.length} older ${older.length === 1 ? 'trip' : 'trips'}</summary><div class="saved-itineraries-list">${older.map(tripRowMarkup).join('')}</div></details>`
+    : '');
 
   const resumeBtn = listEl.querySelector('[data-resume-draft]');
   if (resumeBtn && snapshot) {
@@ -9062,13 +9009,10 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
       try {
         const res = await apiFetch(`/api/itinerary/${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (!res.ok) throw new Error('Failed to delete');
-        if (state.currentItineraryId === id) {
-          state.currentItineraryId = null;
-          state.itinerary = null;
-        }
+        if (state.currentItineraryId === id) resetToFresh();
+        if (getSnapshot()?.currentItineraryId === id) clearSnapshot();
         await fetchSavedItineraries();
         renderMyTrips();
-        renderSavedItineraries();
         onChange?.();
       } catch {
         showErrorBanner('Could not delete trip.');
@@ -9081,15 +9025,8 @@ function renderMyTrips() {
   if (!els.myTripsPanel || !els.myTripsList) return;
 
   const trips = collectMyTrips();
-  if (!trips.length) {
-    els.myTripsPanel.classList.add('hidden');
-    resetToFresh();
-    return;
-  }
-
-  els.myTripsPanel.classList.remove('hidden');
+  els.myTripsPanel.classList.toggle('hidden', !trips.length);
   bindTripRows(els.myTripsList, trips);
-  resetToFresh();
 }
 
 function showResumeTripsPopup() {
@@ -10015,7 +9952,6 @@ history.replaceState({ spa: true, step: stepFromPath() }, '');
   await fetchStatus();
   await fetchArrangeConfig();
   await fetchSavedItineraries();
-  renderSavedItineraries();
   registerServiceWorker();
   if (els.calendarMetadataMode) {
     els.calendarMetadataMode.value = state.calendarMetadataMode;
@@ -10026,6 +9962,7 @@ history.replaceState({ spa: true, step: stepFromPath() }, '');
   const loadedFromShare = await maybeLoadSharedItineraryFromUrl();
   if (!loadedFromShare) {
     renderMyTrips();
+    resetToFresh();
     showResumeTripsPopup();
     const bootStep = Math.min(stepFromPath(), state.maxStep);
     setStep(bootStep, { pushHistory: false });

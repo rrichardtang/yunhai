@@ -151,6 +151,13 @@
       </nav>
 
       <section id="step1" class="panel step-panel active">
+        <section id="myTripsPanel" class="my-trips-panel hidden">
+          <div class="between">
+            <h3>My Trips</h3>
+          </div>
+          <div id="myTripsList" class="saved-itineraries-list"></div>
+        </section>
+
         <h2>Build your <span class="serif">trip</span></h2>
         <label>Trip Name <input id="tripName" placeholder="Spain Spring Escape" /></label>
         <div class="trip-meta-row">
@@ -169,13 +176,6 @@
         <div id="locationValidationError" class="muted-text warn hidden"></div>
 
         <div id="setupInsights" class="setup-insights muted-text"></div>
-
-        <section id="myTripsPanel" class="my-trips-panel hidden">
-          <div class="between">
-            <h3>My Trips</h3>
-          </div>
-          <div id="myTripsList" class="saved-itineraries-list"></div>
-        </section>
 
         <div class="step-nav sticky-nav step-nav-split">
           <button class="icon-btn grey save-progress-btn" type="button" title="Save Progress"><i class="ph-bold ph-floppy-disk"></i></button>
