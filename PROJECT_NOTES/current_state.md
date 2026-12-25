@@ -6,7 +6,8 @@ _Last updated: 2026-12-25_
 Land the codebase review and the calendar-sync fixes on `claude/determined-noether-ctw5s5`. Then do the keyed verifications that have been outstanding since summer.
 
 ## Active Workstream
-The review, calendar sync and the shared-travel-day rule are complete in code. None of it has been run against live OpenAI, Anthropic, Google or Clerk.
+The review, calendar sync, the shared-travel-day rule, and the lint checklist with its push gate are
+complete in code and pushed. None of it has been run against live OpenAI, Anthropic, Google or Clerk.
 Of the branches earlier notes listed as queued, only `claude/guide-me-setup-stuck-mszkyo` still
 exists on the remote; whether the others were deployed was not checked.
 
@@ -25,6 +26,8 @@ Production planning is one `gpt-5.6` call per city with `SYSTEM_PROMPT_GPT_LEAN`
 - Two cities (or hotels) sharing a travel day is normal, never a conflict.
 - Identity always comes from `getAuthedUserId(req)`.
 - Flat-file stores go through `services/jsonStore.js`; async routes through `asyncHandler`.
+- Pushes need lint rules L1-L10 clean and felix's answers for the exact commit (`scripts/prePushReview.js`).
+- A new activity field must be classified in `services/changeVenue.js`.
 - Deploys via `deployment/promotion.sh` only.
 
 ## Risks

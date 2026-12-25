@@ -24,6 +24,22 @@ owner: a separate limit of 4 at a time per user, extra requests wait.
 **Context:** Found while building the lint rules. The Trip Health badge and popover are separate and work.
 **Next action:** Owner decides: put them back on a page, or delete the code.
 
+## [2026-12-25] Leftovers from the venue lint review
+**Status:** Deferred
+**Description:** (1) `applyCostShapeToUpdates` turns a null `estimated_cost_usd` from the model into $0.
+(2) Lint rule L9 flags any `x.name === a.name`, venue or not, and misses `activity.name !== updates.name`.
+(3) `placesCache`, `placesEnrich` and `distanceMatrix` tests write made-up entries into the real
+`data/` caches, against checklist item C14.
+**Context:** Found by felix at `ae4c5d5`; none blocked the push. No live model has run the new refine prompt.
+**Next action:** Fix the three together; run one keyed budget optimization that swaps a venue.
+
+## [2026-12-25] A push gate that cannot load does not block
+**Status:** Pending input
+**Description:** If `scripts/prePushReview.js` fails to load, the hook exits 1 and the push goes through.
+**Context:** `node scripts/prePushReview.js || exit 2` in `.claude/settings.json` closes it, but a broken
+gate would then block every Bash command until repaired.
+**Next action:** Owner to approve the settings change.
+
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes
