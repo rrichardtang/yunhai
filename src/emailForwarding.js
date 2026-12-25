@@ -72,8 +72,10 @@ function firstMatch(pattern, text = '') {
 const CODE_LABEL = /\b(?:confirmation|booking|reservation|reference|record locator|pnr)\b(?:\s+(?:number|code|reference|ref|no|id|is)\b)*[^A-Za-z0-9]{0,8}(?=((?!\d{4}-\d{2}-\d{2})[A-Za-z0-9-]{5,12})(?![A-Za-z0-9-]))/gi;
 
 function parseConfirmationCode(text) {
-  const candidates = [...text.matchAll(CODE_LABEL)].map((m) => m[1]);
-  return candidates.find((c) => /\d/.test(c)) || candidates.findLast((c) => c === c.toUpperCase()) || '';
+  const matches = [...text.matchAll(CODE_LABEL)];
+  const allCaps = matches.filter((m) => m[1] === m[1].toUpperCase());
+  const best = matches.find((m) => /\d/.test(m[1])) || allCaps.find((m) => /[:#]/.test(m[0])) || allCaps.at(-1);
+  return best?.[1] || '';
 }
 
 function parseBookingEmail({ subject = '', text = '', html = '' } = {}) {

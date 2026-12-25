@@ -11,6 +11,9 @@ test('the confirmation code is the code, not the next word of prose', () => {
   assert.equal(codeOf('PNR: QWERTY'), 'QWERTY');
   assert.equal(codeOf('Confirmation: hx7k2p'), 'hx7k2p');
   assert.equal(codeOf('BOOKING CONFIRMATION Confirmation code: XKCDQZ'), 'XKCDQZ');
+  assert.equal(codeOf('FLIGHT RESERVATION DETAILS PNR QWERTY'), 'QWERTY');
+  assert.equal(codeOf('PNR: XKCDQZ. Manage your BOOKING ONLINE'), 'XKCDQZ');
+  assert.equal(codeOf('Confirmation: XKCDQZ. See RESERVATION POLICY'), 'XKCDQZ');
 });
 
 test('dates and plain prose yield no code', () => {

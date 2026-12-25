@@ -6696,8 +6696,8 @@ async function autoArrangeActiveCity(opts = {}) {
     state.arrangeUnplaced[activeCity] = unplacedItems;
     state.arrangedSignatures[activeCity] = cityDayKey(activeDays, activeCity);
   } catch (e) {
-    // A placement on a day the trip no longer has would show in neither a column nor staging.
-    const liveDayIds = new Set(state.days.map((d) => d.id));
+    // A placement on a day outside this city would show in neither a column nor staging.
+    const liveDayIds = new Set(activeDays.map((d) => d.id));
     allApprovedInCity.forEach(({ id }) => {
       if (liveDayIds.has(placementsBefore[id]?.dayId)) state.placements[id] = placementsBefore[id];
     });
