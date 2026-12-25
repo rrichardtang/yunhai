@@ -42,6 +42,5 @@ Production planning is one `gpt-5.6` call per city with `SYSTEM_PROMPT_GPT_LEAN`
 
 ## Next Actions
 1. Deploy the review branch and walk plan, arrange, finalize and calendar sync with real keys.
-2. Get the owner's answer on a per-user limit for chat, arrange, refine and replace.
-3. Verify the GPT-5.6 switch and the Arrange auto-draft (open_items [2026-08-08], [2026-08-17]).
-4. Phase 2: cluster-based meal sourcing (`plan-deterministic-prompt-split.md`), not started.
+2. Verify the GPT-5.6 switch and the Arrange auto-draft (open_items [2026-08-08], [2026-08-17]).
+3. Phase 2: cluster-based meal sourcing (`plan-deterministic-prompt-split.md`), not started.

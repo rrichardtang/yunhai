@@ -8,14 +8,6 @@ fake Calendar API only.
 every event once more and deletes the old ones, because old records were keyed by content.
 **Next action:** Connect, sync, edit and remove an activity, sync again, then sync over an hour later.
 
-## [2026-12-25] Chat, arrange, refine and replace have no concurrency limit
-**Status:** Pending input
-**Description:** Only `/api/plan` and memory reconciliation acquire a semaphore slot. Budget
-optimization sends one refine call per unlocked activity at once, the likeliest burst.
-**Context:** Sharing the planning cap would make chat wait behind long city plans. Recommended to the
-owner: a separate limit of 4 at a time per user, extra requests wait.
-**Next action:** Owner to approve the recommendation.
-
 ## [2026-12-25] Saved-trips list and Trip Health panel are not on any page
 **Status:** Pending input
 **Description:** `public/app.js` renders into `savedItineraries`, `tripHealthSummary` and
@@ -32,13 +24,6 @@ owner: a separate limit of 4 at a time per user, extra requests wait.
 `data/` caches, against checklist item C14.
 **Context:** Found by felix at `ae4c5d5`; none blocked the push. No live model has run the new refine prompt.
 **Next action:** Fix the three together; run one keyed budget optimization that swaps a venue.
-
-## [2026-12-25] A push gate that cannot load does not block
-**Status:** Pending input
-**Description:** If `scripts/prePushReview.js` fails to load, the hook exits 1 and the push goes through.
-**Context:** `node scripts/prePushReview.js || exit 2` in `.claude/settings.json` closes it, but a broken
-gate would then block every Bash command until repaired.
-**Next action:** Owner to approve the settings change.
 
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
@@ -281,7 +266,6 @@ city. Separately, unset `OPENAI_API_KEY` in a scratch env and confirm `/api/plan
 **Next action:** In a keyed env: (1) state a preference in chat → confirm a record is written and appears in a later plan/arrange prompt; (2) state a contradicting preference → confirm reconciler UPDATEs/DELETEs instead of duplicating; (3) decline an activity with a note → replacement reflects memory; (4) confirm `/api/activity/refine` now reflects memory.
 
 ---
-
 
 ## [2026-06-10] Verify the Arrange REDESIGN on the VPS
 **Status:** Pending input

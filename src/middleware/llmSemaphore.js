@@ -1,22 +1,27 @@
 const MAX_CONCURRENT_LLM_CALLS = 10;
-let activeLlmCalls = 0;
-const llmQueue = [];
 
-const acquire = () => new Promise((resolve) => {
-  const tryAcquire = () => {
-    if (activeLlmCalls < MAX_CONCURRENT_LLM_CALLS) {
-      activeLlmCalls++;
-      resolve();
-    } else {
-      llmQueue.push(tryAcquire);
-    }
+function createSemaphore(max) {
+  let active = 0;
+  const queue = [];
+
+  const acquire = () => new Promise((resolve) => {
+    const tryAcquire = () => {
+      if (active < max) {
+        active++;
+        resolve();
+      } else {
+        queue.push(tryAcquire);
+      }
+    };
+    tryAcquire();
+  });
+
+  const release = () => {
+    if (active > 0) active--;
+    if (queue.length > 0) queue.shift()();
   };
-  tryAcquire();
-});
 
-const release = () => {
-  if (activeLlmCalls > 0) activeLlmCalls--;
-  if (llmQueue.length > 0) llmQueue.shift()();
-};
+  return { acquire, release };
+}
 
-module.exports = { acquire, release, MAX_CONCURRENT_LLM_CALLS };
+module.exports = { ...createSemaphore(MAX_CONCURRENT_LLM_CALLS), createSemaphore, MAX_CONCURRENT_LLM_CALLS };

@@ -1290,3 +1290,15 @@ show what was forgotten; classifying everything can.
 **Alternatives rejected:** More checklist wording: it had been read and the fields were still missed.
 **Tradeoffs:** Each new field needs one line. L10 sees fields read from a variable named `activity`; fields
 the planner generates are covered by the test. Advice the model does not rewrite is left blank.
+
+## [2026-12-25] A limit of 4 AI requests per user, separate from the planning cap
+**Decision:** Chat, arrange, refine and replace share 4 slots per user; extra requests queue.
+**Reasoning:** Budget optimization sends one refine per unlocked activity at once.
+**Alternatives rejected:** Sharing the global cap of 10, which would make chat wait behind city plans;
+rejecting extra requests, which would drop budget suggestions.
+**Tradeoffs:** Large budget optimizations take longer, and chat waits while one fills the user's slots.
+A proxy with a short read timeout could cut off a request that waits long.
+
+## [2026-12-25] A push gate that cannot start blocks
+**Decision:** The hook is `node ... || exit 2`. Supersedes the "file failing to load" limit noted earlier.
+**Tradeoffs:** A broken gate blocks every Bash command until repaired with the file tools. Owner accepted this.

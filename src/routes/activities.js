@@ -3,6 +3,7 @@ const OpenAI = require('openai');
 
 const { getAuthedUserId, parseUserId } = require('../middleware/auth');
 const { acquire: acquireLlmSlot, release: releaseLlmSlot } = require('../middleware/llmSemaphore');
+const { limitLlmPerUser } = require('../middleware/userLlmLimit');
 const {
   planCity,
   normalizeActivity,
@@ -272,7 +273,7 @@ Return ONLY valid JSON (no markdown fences): a single activity object matching t
     return res.json({ activity });
   }));
 
-  app.post('/api/activity/refine', asyncHandler(async (req, res) => {
+  app.post('/api/activity/refine', asyncHandler(limitLlmPerUser(async (req, res) => {
     const refineStartTs = Date.now();
     if (!process.env.OPENAI_API_KEY) {
       debugLog('activity-refine', `REJECT reason=openai_key_missing`);
@@ -356,9 +357,9 @@ Return ONLY a JSON object containing the fields that should change. Preserve all
       debugLog('activity-refine', `ERROR msg="${error?.message || error}" elapsed_ms=${Date.now() - refineStartTs}`);
       return res.status(500).json({ error: error.message || 'Failed to refine activity' });
     }
-  }));
+  })));
 
-  app.post('/api/activity/replace', asyncHandler(async (req, res) => {
+  app.post('/api/activity/replace', asyncHandler(limitLlmPerUser(async (req, res) => {
     const replaceStartTs = Date.now();
     if (!process.env.ANTHROPIC_API_KEY) {
       debugLog('activity-replace', `REJECT reason=anthropic_key_missing`);
@@ -470,13 +471,13 @@ Return ONLY valid JSON (no markdown fences):
       debugLog('activity-replace', `ERROR msg="${error?.message || error}" elapsed_ms=${Date.now() - replaceStartTs}`);
       return res.status(500).json({ error: error.message || 'Failed to replace activity' });
     }
-  }));
+  })));
 
   app.get('/api/arrange-config', (_req, res) => {
     res.json({ categoryDefaults: DEFAULT_ACTIVITY_CATEGORY_CONFIG });
   });
 
-  app.post('/api/arrange', asyncHandler(async (req, res) => {
+  app.post('/api/arrange', asyncHandler(limitLlmPerUser(async (req, res) => {
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(503).json({ error: 'Anthropic API key not configured' });
     }
@@ -626,7 +627,7 @@ Return ONLY valid JSON (no markdown fences):
       if (debugMode && error.diagnostic) body.diagnostic = error.diagnostic;
       return res.status(500).json(body);
     }
-  }));
+  })));
 
   app.post('/api/plan', asyncHandler(async (req, res) => {
     const planStartTs = Date.now();

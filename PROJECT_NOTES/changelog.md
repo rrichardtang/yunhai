@@ -2301,3 +2301,9 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - Fixed what the rules found: 11 async routes were missing `asyncHandler`;
   coordinate parsing now lives in `toCoords` (`services/geo.js`); `.ics` times no longer pass through the
   server's timezone; removed the unused `isVenueActivity`.
+
+## [2026-12-25] Per-user AI limit; a broken push gate now blocks
+- `src/middleware/userLlmLimit.js` (new): chat, arrange, refine and replace run 4 at a time per user; the
+  rest wait, and a waiting request whose client left is dropped. `createSemaphore` in `llmSemaphore.js`
+  now backs both limits.
+- `.claude/settings.json`: the gate runs from any folder, and a gate file that cannot start blocks Bash.
