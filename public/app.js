@@ -2033,7 +2033,10 @@ function clearItineraryColumns() {
 function renderTripHealthBadge() {
   const tripLoaded = Boolean(state.currentItineraryId || (state.activities && state.activities.length));
   if (els.tripHealthBadge) els.tripHealthBadge.classList.toggle('hidden', !tripLoaded);
-  if (!tripLoaded) return;
+  if (!tripLoaded) {
+    els.tripHealthPopover?.classList.add('hidden');
+    return;
+  }
   state.tripHealth = computeTripHealthLocal();
   const statusClass = String(state.tripHealth.status || '').toLowerCase().replace(/\s+/g, '-');
   if (els.tripHealthBadge) {
@@ -7930,6 +7933,7 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
   }
 
   clearSnapshot();
+  renderMyTrips();
   if (regenSet) {
     const lockedIds = new Set(Object.values(lockedByCity).flat().map((a) => a.id));
     const removedIds = new Set(
@@ -8827,8 +8831,7 @@ function collectMyTrips() {
       trips.push({
         type: 'draft',
         tripName: snapshot.tripName || 'Untitled Trip',
-        detail: `In-progress draft · Step ${snapshot.currentStep || 3}`,
-        snapshot
+        detail: `In-progress draft · Step ${snapshot.currentStep || 3}`
       });
     }
   }
@@ -8882,17 +8885,17 @@ const RECENT_TRIPS_SHOWN = 3;
 function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
   const drafts = trips.filter((t) => t.type === 'draft');
   const saved = trips.filter((t) => t.type === 'saved');
-  const snapshot = drafts[0]?.snapshot || null;
   const older = saved.slice(RECENT_TRIPS_SHOWN);
   listEl.innerHTML = [...drafts, ...saved.slice(0, RECENT_TRIPS_SHOWN)].map(tripRowMarkup).join('') + (older.length
     ? `<details class="older-trips"><summary>Show ${older.length} older ${older.length === 1 ? 'trip' : 'trips'}</summary><div class="saved-itineraries-list">${older.map(tripRowMarkup).join('')}</div></details>`
     : '');
 
   const resumeBtn = listEl.querySelector('[data-resume-draft]');
-  if (resumeBtn && snapshot) {
+  if (resumeBtn) {
     resumeBtn.addEventListener('click', () => {
-      const latestSnapshot = getSnapshot() || snapshot;
-      hydrateFromSnapshot(latestSnapshot);
+      const snapshot = getSnapshot();
+      if (snapshot) hydrateFromSnapshot(snapshot);
+      else renderMyTrips();
       onPick?.();
     });
   }
@@ -8926,6 +8929,7 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
       try {
         const res = await apiFetch(`/api/itinerary/${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (!res.ok) throw new Error('Failed to delete');
+        state.savedItineraries = state.savedItineraries.filter((item) => item.id !== id);
         if (state.currentItineraryId === id) resetToFresh();
         if (getSnapshot()?.currentItineraryId === id) clearSnapshot();
         await fetchSavedItineraries();
@@ -9774,7 +9778,10 @@ els.profileAiSummary?.addEventListener('blur', () => {
 });
 
 els.deleteProfileBtn?.addEventListener('click', deleteActiveProfile);
-els.tripHealthBadge?.addEventListener('click', () => els.tripHealthPopover?.classList.toggle('hidden'));
+els.tripHealthBadge?.addEventListener('click', () => {
+  renderTripHealthBadge();
+  els.tripHealthPopover?.classList.toggle('hidden');
+});
 document.getElementById('checklistBtn')?.addEventListener('click', openChecklistModal);
 document.getElementById('checklistModalClose')?.addEventListener('click', closeChecklistModal);
 document.getElementById('checklistModal')?.addEventListener('click', (e) => {

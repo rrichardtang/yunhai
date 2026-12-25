@@ -72,7 +72,7 @@ cover this; ask it of every other record that can be swapped (cities, hotels, fl
 says when to return a field, the code must read a missing field the same way.
 *Past:* a failed arrange put activities back on days that no longer existed; a refined activity kept the
 old venue's address, hours, photo, Maps link and tips, first when the lookup failed, then when only the
-label stayed the same.
+label stayed the same; Resume fell back to a draft that had been cleared and overwrote a new plan.
 
 ### C5 A failure is not an answer
 Outage, timeout and refusal must stay distinct from "none found". They are never cached as a result
@@ -99,7 +99,8 @@ and a server in another timezone.
 
 ### C9 Opening one record leaves nothing of the last
 Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`.
-*Past:* opening a trip kept the previous trip's name, budget and travellers.
+*Past:* opening a trip kept the previous trip's name, budget and travellers; a popover
+stayed open, describing a deleted trip, once its only close button was removed.
 
 ### C10 Outside logins expire and get revoked
 Cover expiry, refresh, revocation and a temporary provider error. Identity comes from the session.

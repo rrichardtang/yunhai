@@ -2312,7 +2312,8 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `public/planner.html`, `public/app.js`: panel and Welcome back popup list 3 saved trips; the rest are
   behind "Show N older trips". Storage still keeps 50. The panel now refreshes after a save.
 - Deleting a trip no longer closes a different open trip, and a deleted trip no longer comes back as a draft.
-- A dropped trip-list request keeps the last list, and Resume opens the draft as last saved.
+- A dropped trip-list request keeps the last list, and Resume opens the draft as last saved,
+  never one that planning has since replaced.
 - Removed `renderSavedItineraries`, a duplicate list that had no place on any page.
 - Checked in Chromium with fake sign-in, against the previous version too.
 
@@ -2320,4 +2321,5 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `public/app.js`, `planner.html`, `tripHealth.css`: the panel had no place on any page. Its opener, the
   popover's "Open Trip Health" button (it only jumped to Finalize), went with it. Badge and popover stay.
 - Saved verify/dismiss marks (`issueMeta`) are still honoured, so issues dismissed earlier stay dismissed.
-- The badge popover now lists every open issue, scrolling when long, instead of only the first.
+- The badge popover now lists every open issue, scrolling when long, instead of only the first. It recalculates
+  each time it opens and closes when its trip is deleted.
