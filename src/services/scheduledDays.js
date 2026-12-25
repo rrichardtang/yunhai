@@ -1,0 +1,31 @@
+const { minutesFromTime, parseTimeTo24 } = require('../../shared/timeHelpers');
+
+function scheduledHours(activity, placement) {
+  if (placement.time && placement.endTime) {
+    const minutes = minutesFromTime(placement.endTime) - minutesFromTime(placement.time);
+    if (minutes > 0) return minutes / 60;
+  }
+  return activity.timing?.duration_minutes ? activity.timing.duration_minutes / 60 : activity.duration_hours;
+}
+
+// Autosave stores `days` without their activities, so placements are the source of truth for what
+// happens when. Trips saved before placements existed keep the activities nested in each day.
+function scheduledDays(itinerary = {}) {
+  const days = Array.isArray(itinerary.days) ? itinerary.days : [];
+  const placements = itinerary.placements || {};
+  if (!Object.values(placements).some((p) => p?.dayId)) return days;
+
+  return days.map((day) => ({
+    ...day,
+    activities: (itinerary.activities || [])
+      .filter((a) => itinerary.reviewed?.[a.id]?.approved && placements[a.id]?.dayId === (day.id || `${day.city}-${day.date}`))
+      .map((a) => ({
+        ...a,
+        time: placements[a.id].time || a.timing?.preferred_time || a.suggested_time,
+        duration_hours: scheduledHours(a, placements[a.id])
+      }))
+      .sort((a, b) => minutesFromTime(parseTimeTo24(a.time)) - minutesFromTime(parseTimeTo24(b.time)))
+  }));
+}
+
+module.exports = { scheduledDays };

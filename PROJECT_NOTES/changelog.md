@@ -2274,3 +2274,14 @@ follows it, that Places hours never reach it, and that a named venue still gets 
   1422 ms to 498 ms.
 - Suite 299 to 309 tests, all passing. Planner changes compared before/after in headless Chromium
   against a stubbed API; no live provider was called.
+
+## [2026-12-25] Calendar sync and shared travel days
+- `src/calendarSync.js`, `src/routes/calendar.js`: expired access tokens are refreshed; a revoked grant
+  disconnects instead of failing until expiry; edited activities update their event, removed ones are
+  deleted, missing events are recreated; event times use the city's timezone; the conflict check
+  ignores the trip's own events; a second simultaneous sync of a trip is refused.
+- `src/services/scheduledDays.js` (new): Google sync, `.ics` export and server trip health read
+  placements, so a trip autosaved after finalizing no longer exports an empty calendar.
+- `src/tripHealth.js`, Setup overlap count in `public/app.js`: cities sharing a travel day, and hotels
+  sharing a checkout/check-in day, are no longer conflicts. Longer overlaps still are.
+- Added `@photostructure/tz-lookup`. Suite 309 to 317 tests, all passing; Google was faked.

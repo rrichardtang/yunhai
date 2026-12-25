@@ -11,12 +11,9 @@
   pin-to-card cross-reference.
 
 ## Calendar Sync
-- Refresh-token flow and graceful retry handling for expired Google access tokens — today an
-  expired token requires a full reconnect.
 - Selective sync scope controls (city/date filters).
 - Per-item conflict resolution UI in the sync flow — today's precheck only warns and asks to
   proceed or cancel for the whole batch.
-- Tests for calendar item fingerprint stability and sync dedupe behavior.
 - Custom Google OAuth credentials in the Clerk dashboard for production, instead of shared Clerk
   OAuth credentials.
 - Move Google Calendar token storage from flat JSON into a DB, encrypted at rest.

@@ -2,17 +2,18 @@ const { getAuthedUserId, parseUserId } = require('../middleware/auth');
 const { getItineraryById } = require('../itineraryStore');
 const {
   buildCalendarItems,
-  computeFingerprint,
   getGoogleOAuthConfig,
   isGoogleConfigured,
   getUserGoogleToken,
-  setUserGoogleToken,
-  callGoogleCalendarApi,
-  detectConflicts,
-  getSyncRecord,
-  setSyncRecord
+  connectGoogleAccount,
+  getValidAccessToken,
+  getSyncedEvents,
+  syncItems,
+  detectConflicts
 } = require('../calendarSync');
 const { buildItineraryIcs } = require('../services/calendarIcs');
+
+const activeSyncs = new Set();
 
 function register(app) {
   app.get('/api/calendar/google/auth-url', (req, res) => {
@@ -52,28 +53,7 @@ function register(app) {
       const userId = String(parsedState?.userId || '').trim();
       if (!userId || userId !== parseUserId(getAuthedUserId(req))) return res.status(400).send('Invalid OAuth state');
 
-      const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig();
-      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          code,
-          client_id: clientId,
-          client_secret: clientSecret,
-          redirect_uri: redirectUri,
-          grant_type: 'authorization_code'
-        })
-      });
-      const tokenJson = await tokenRes.json();
-      if (!tokenRes.ok) return res.status(500).send(`OAuth exchange failed: ${tokenJson?.error || 'unknown error'}`);
-
-      setUserGoogleToken(userId, {
-        accessToken: tokenJson.access_token,
-        refreshToken: tokenJson.refresh_token || '',
-        tokenType: tokenJson.token_type || 'Bearer',
-        expiryDate: Date.now() + (Number(tokenJson.expires_in || 0) * 1000)
-      });
-
+      await connectGoogleAccount(userId, code);
       return res.send('Google Calendar connected. You can close this tab and return to TravelPlanner.');
     } catch (error) {
       return res.status(500).send(`OAuth callback failed: ${error.message || 'unknown error'}`);
@@ -86,12 +66,12 @@ function register(app) {
       const itinerary = getItineraryById(req.params.id, userId);
       if (!itinerary) return res.status(404).json({ error: 'Itinerary not found' });
 
-      const token = getUserGoogleToken(userId);
-      if (!token?.accessToken) return res.status(401).json({ error: 'Google Calendar not connected' });
+      await getValidAccessToken(userId);
 
       const metadataMode = String(req.body?.metadataMode || 'compact').toLowerCase() === 'full' ? 'full' : 'compact';
       const items = buildCalendarItems(itinerary, { metadataMode });
-      const conflicts = await detectConflicts({ accessToken: token.accessToken, calendarId: 'primary', items });
+      const ownEventIds = new Set(Object.values(getSyncedEvents(userId, itinerary.id)).map((e) => e.eventId));
+      const conflicts = await detectConflicts({ userId, items, ownEventIds });
       return res.json({ ok: true, conflictCount: conflicts.length, conflicts });
     } catch (error) {
       return res.status(error.statusCode || 500).json({ error: error.message || 'Conflict check failed' });
@@ -104,46 +84,16 @@ function register(app) {
       const itinerary = getItineraryById(req.params.id, userId);
       if (!itinerary) return res.status(404).json({ error: 'Itinerary not found' });
 
-      const token = getUserGoogleToken(userId);
-      if (!token?.accessToken) return res.status(401).json({ error: 'Google Calendar not connected' });
+      await getValidAccessToken(userId);
 
       const metadataMode = String(req.body?.metadataMode || 'compact').toLowerCase() === 'full' ? 'full' : 'compact';
       const items = buildCalendarItems(itinerary, { metadataMode });
 
-      let created = 0;
-      let updated = 0;
-      for (const item of items) {
-        const fingerprint = computeFingerprint(item);
-        const syncRecord = getSyncRecord(userId, itinerary.id, fingerprint);
-        const payload = {
-          summary: item.title,
-          location: item.location || undefined,
-          description: item.description || undefined,
-          start: { dateTime: item.start.toISOString() },
-          end: { dateTime: item.end.toISOString() }
-        };
-
-        if (syncRecord?.eventId) {
-          await callGoogleCalendarApi({
-            accessToken: token.accessToken,
-            method: 'PATCH',
-            path: `/calendars/primary/events/${encodeURIComponent(syncRecord.eventId)}`,
-            body: payload
-          });
-          updated += 1;
-        } else {
-          const createdEvent = await callGoogleCalendarApi({
-            accessToken: token.accessToken,
-            method: 'POST',
-            path: '/calendars/primary/events',
-            body: payload
-          });
-          if (createdEvent?.id) setSyncRecord(userId, itinerary.id, fingerprint, createdEvent.id);
-          created += 1;
-        }
-      }
-
-      return res.json({ ok: true, total: items.length, created, updated, metadataMode });
+      if (activeSyncs.has(itinerary.id)) return res.status(409).json({ error: 'This trip is already syncing' });
+      activeSyncs.add(itinerary.id);
+      const counts = await syncItems({ userId, itineraryId: itinerary.id, items })
+        .finally(() => activeSyncs.delete(itinerary.id));
+      return res.json({ ok: true, total: items.length, ...counts, metadataMode });
     } catch (error) {
       return res.status(error.statusCode || 500).json({ error: error.message || 'Google Calendar sync failed' });
     }

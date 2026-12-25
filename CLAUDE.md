@@ -62,7 +62,8 @@ TravelPlannerAgent is a full-stack AI travel itinerary builder: an Express.js ba
 - **`chat.js`** — In-memory chat sessions keyed by itinerary ID. History compacted when tokens exceed 8000. Sessions are lost on server restart.
 - **`arrangeConfig.js`** — CATEGORY_HINTS regex patterns infer activity type from name/description (e.g. "breakfast" → 07:30–10:30 opening window) for auto-arrange scheduling.
 - **`braveSearch.js` / `braveRetrieval.js`** — Brave web search with task-based routing: `planning`, `chat_concierge`, `entity_enrichment`. Non-live queries (rewrites, summarization) are filtered out to preserve the 2000/month free quota.
-- **`calendarSync.js`** — Google Calendar OAuth 2.0 (tokens at `/data/google-tokens/{userId}.json`). One-way export only. Activity fingerprinting avoids duplicate events on re-sync.
+- **`calendarSync.js`** — Google Calendar OAuth 2.0, one-way export only. Access tokens are refreshed on demand; a revoked grant disconnects the user. `syncItems()` mirrors the trip: one event per activity ID, updated in place, deleted when the activity leaves the trip. Times are built in the city's timezone (`@photostructure/tz-lookup` from city coordinates).
+- **`services/scheduledDays.js`** — What happens on which day, for calendar export, ICS and trip health. Use it instead of `itinerary.days[].activities`: autosave stores `days` without activities, so `placements` is the source of truth.
 - **`emailForwarding.js`** — Deterministic per-user forwarding address (hashed userId). Webhook ingest parses email subject/body for flight/hotel/car confirmations via regex heuristics.
 
 ### Frontend (`public/`)
@@ -77,7 +78,8 @@ All persistence is flat JSON files — no database:
 - `/data/itineraries.json` — all itineraries
 - `/data/users/{userId}.json` — preferences, constraints, profile instructions
 - `/data/userdata.json` — cross-device sync data
-- `/data/google-tokens/{userId}.json` — Google Calendar OAuth tokens
+- `/data/google-calendar-tokens.json` — Google Calendar OAuth tokens, keyed by userId
+- `/data/calendar-sync-state.json` — Google event ID per synced activity
 - `/data/email-routing.json` — email forwarding address map
 
 ### ID Conventions

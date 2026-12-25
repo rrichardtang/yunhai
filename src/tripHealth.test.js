@@ -65,3 +65,23 @@ test('computeTripHealth migrates old checklist format', () => {
   assert.equal(result.checklist[1].type, 'accommodation');
   assert.equal(result.checklist[1].status, 'open');
 });
+
+test('a shared travel day is not a conflict, a longer overlap is', () => {
+  const overlaps = (tripPart) => computeTripHealth(tripPart).issues.filter((x) => ['overlapping_dates', 'conflicting_reservations'].includes(x.type)).length;
+  const cities = (start) => ({ cities: [{ name: 'Tokyo', startDate: '2026-06-01', endDate: '2026-06-04' }, { name: 'Kyoto', startDate: start, endDate: '2026-06-07' }] });
+  const hotels = (start) => ({ bookings: [{ kind: 'hotel', startDate: '2026-06-01', endDate: '2026-06-04' }, { kind: 'hotel', startDate: start, endDate: '2026-06-07' }] });
+  for (const build of [cities, hotels]) {
+    assert.equal(overlaps(build('2026-06-04')), 0);
+    assert.equal(overlaps(build('2026-06-03')), 1);
+  }
+});
+
+test('activities are checked at their placed time when days carry no activities', () => {
+  const result = computeTripHealth({
+    days: [{ id: 'd1', city: 'Tokyo', date: '2026-06-01' }],
+    activities: [{ id: 'a', name: 'A', duration_hours: 2 }, { id: 'b', name: 'B', duration_hours: 1 }],
+    reviewed: { a: { approved: true }, b: { approved: true } },
+    placements: { a: { dayId: 'd1', time: '10:00' }, b: { dayId: 'd1', time: '11:00' } }
+  });
+  assert.ok(result.issues.some((x) => x.type === 'overlapping_activities'));
+});

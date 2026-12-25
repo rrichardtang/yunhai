@@ -1,3 +1,5 @@
+const { scheduledDays } = require('./services/scheduledDays');
+
 const CHECKLIST_TYPES = ['transportation', 'accommodation', 'dining', 'activity', 'other'];
 
 function toDate(value = '') {
@@ -101,14 +103,13 @@ function collectIssues(itinerary = {}, checklist = []) {
       const oStart = toDate(other.startDate);
       const oEnd = toDate(other.endDate);
       if (!oStart || !oEnd) continue;
-      if (start <= oEnd && oStart <= end) {
+      if (start < oEnd && oStart < end) {
         issues.push(createIssue('overlapping_dates', 'high', `${city.name || 'City'} overlaps ${other.name || 'another city'} dates.`));
       }
     }
   }
 
-  const days = Array.isArray(itinerary.days) ? itinerary.days : [];
-  for (const day of days) {
+  for (const day of scheduledDays(itinerary)) {
     const activities = Array.isArray(day.activities) ? day.activities : [];
     const windows = activities.map((activity) => {
       const startMin = toMinutes(activity.time || activity.suggested_time);
@@ -149,7 +150,9 @@ function collectIssues(itinerary = {}, checklist = []) {
       const bStart = toDate(b.startDate);
       const bEnd = toDate(b.endDate || b.startDate);
       if (!bStart || !bEnd) continue;
-      if (aStart <= bEnd && bStart <= aEnd && String(a.kind || 'other') === String(b.kind || 'other')) {
+      const kind = String(a.kind || 'other');
+      const overlaps = kind === 'hotel' ? aStart < bEnd && bStart < aEnd : aStart <= bEnd && bStart <= aEnd;
+      if (overlaps && kind === String(b.kind || 'other')) {
         issues.push(createIssue('conflicting_reservations', 'high', `${a.title || a.kind || 'Booking'} conflicts with ${b.title || b.kind || 'another booking'}.`));
       }
     }

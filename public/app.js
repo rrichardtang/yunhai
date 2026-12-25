@@ -2354,7 +2354,7 @@ function renderSetupInsights() {
     if (parseYmdAsLocal(city.endDate) < parseYmdAsLocal(city.startDate)) reverseDateCount += 1;
     if (!idx) return;
     const prev = sorted[idx - 1];
-    if (parseYmdAsLocal(city.startDate) <= parseYmdAsLocal(prev.endDate)) overlapCount += 1;
+    if (parseYmdAsLocal(city.startDate) < parseYmdAsLocal(prev.endDate)) overlapCount += 1;
   });
 
   const firstDate = sorted[0].startDate;
@@ -9281,7 +9281,7 @@ async function syncGoogleCalendar() {
 
     state.googleCalendarConnected = true;
     updateCalendarControls();
-    setCalendarStatus(`Synced ${syncData.total} event(s): ${syncData.created} created, ${syncData.updated} updated.`);
+    setCalendarStatus(`Synced ${syncData.total} event(s): ${syncData.created} created, ${syncData.updated} updated, ${syncData.removed} removed.`);
   } catch (error) {
     if (String(error?.message || '').toLowerCase().includes('not connected')) {
       state.googleCalendarConnected = false;

@@ -1,5 +1,6 @@
 const { parseClockTime } = require('../../shared/timeHelpers');
 const { activityLocationLabel } = require('./calendarShared');
+const { scheduledDays } = require('./scheduledDays');
 
 function toIcsDate(date) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -19,8 +20,7 @@ function buildItineraryIcs(itinerary = {}, { metadataMode = 'compact' } = {}) {
   const timestamp = `${now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')}`;
   const events = [];
 
-  const days = Array.isArray(itinerary.days) ? itinerary.days : [];
-  for (const day of days) {
+  for (const day of scheduledDays(itinerary)) {
     const baseDate = String(day?.date || '').slice(0, 10);
     if (!baseDate) continue;
 

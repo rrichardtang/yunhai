@@ -1245,3 +1245,23 @@ user down. Per-store fixes: the same bug in eight places.
 code was broken. Follows decisions [2026-09-12]: pure logic may leave `app.js`.
 **Alternatives rejected:** Keeping both copies in step by hand.
 **Tradeoffs:** `arrangeView.js` now requires `shared/timeHelpers` when loaded in Node.
+
+## [2026-12-25] Calendar sync mirrors the trip, keyed by activity ID
+**Decision:** One Google event per activity ID: update in place, delete events the app created when the
+activity leaves the trip, recreate events deleted in Google.
+**Reasoning:** Keying by a hash of the content made every edit a new event beside the old one.
+**Alternatives rejected:** Leaving removed activities in the calendar: the same stale clutter.
+**Tradeoffs:** Edits made to those events in Google are overwritten on the next sync.
+
+## [2026-12-25] City timezone from coordinates via `@photostructure/tz-lookup`
+**Decision:** Look up the timezone offline from city coordinates, else the activity's, else the server's.
+**Reasoning:** Google requires an exact instant or zone; no timezone was stored anywhere. The package
+is 88 KB with no dependencies.
+**Alternatives rejected:** Google Time Zone API: another billed call and enabled API. `geo-tz`: 74 MB.
+**Tradeoffs:** Approximate close to timezone borders.
+
+## [2026-12-25] A shared travel day is not a conflict
+**Decision:** City and hotel date ranges conflict only when they overlap by more than the shared day.
+**Reasoning:** Owner: it is normal to travel from A to B and do activities in both on the same day.
+**Alternatives rejected:** Flagging it as a lower-severity notice.
+**Tradeoffs:** None known.

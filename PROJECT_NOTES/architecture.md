@@ -79,10 +79,10 @@ Provide reliable, low-noise calendar export/sync so each itinerary activity maps
   - Google OAuth config + token persistence
   - Google Calendar API calls
   - overlap precheck against calendar event windows
-  - sync state fingerprint mapping to avoid duplicate creates
+  - access-token refresh
+  - sync state mapping activity ID to Google event ID
 - Sync dedupe strategy:
-  - deterministic item fingerprint keyed by itinerary/activity/time/location/description+mode
-  - on sync, PATCH existing mapped Google event when fingerprint already seen; otherwise POST new event
+  - one event per activity ID; edits update it, removal from the trip deletes it
 - API surface:
   - `GET /api/calendar/google/status`
   - `GET /api/calendar/google/auth-url`

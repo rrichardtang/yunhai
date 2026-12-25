@@ -1,29 +1,20 @@
 # Open Items
 
-## [2026-12-25] Google Calendar sync: expiring tokens, duplicate events, server timezone
-**Status:** Pending input (product decision)
-**Description:** Found by reading the code, not run against Google. (1) `refreshToken` is stored
-(`src/routes/calendar.js`) but nothing uses it, so sync should stop working about an hour after
-connecting. (2) The sync fingerprint includes title, time and metadata mode, so an edited activity
-is exported as a new event and the old one stays. (3) Event times are built in the server's
-timezone, not the city's.
-**Context:** Codebase review, changelog [2026-12-25]. All three change behaviour, so left alone.
-**Next action:** Confirm on a keyed environment, then fix (1) first.
+## [2026-12-25] Google Calendar sync has not run against Google
+**Status:** Pending input (needs a keyed environment)
+**Description:** Token refresh, in-place updates, deletions and city timezones are tested against a
+fake Calendar API only.
+**Context:** changelog [2026-12-25] "Calendar sync". The first sync of an already-synced trip creates
+every event once more and deletes the old ones, because old records were keyed by content.
+**Next action:** Connect, sync, edit and remove an activity, sync again, then sync over an hour later.
 
-## [2026-12-25] Server trip health flags transfer days as overlaps
+## [2026-12-25] Chat, arrange, refine and replace have no concurrency limit
 **Status:** Pending input
-**Description:** `src/tripHealth.js` reports two cities that share a transfer day as a conflict. The
-planner UI uses its own `computeTripHealthLocal`, so this shows only in
-`/api/itinerary/:id/trip-health` and the summary email.
-**Context:** Reproduced during the review of [2026-12-25].
-**Next action:** Decide whether a shared day is a conflict; ideally move both to one shared module.
-
-## [2026-12-25] Chat, arrange, refine and replace bypass the LLM semaphore
-**Status:** Pending input
-**Description:** CLAUDE.md claimed all LLM calls share the cap of 10; only `/api/plan` and memory
-reconciliation acquire a slot. The doc now matches the code.
-**Context:** Capping the rest would make chat wait behind long city plans, so it is a product call.
-**Next action:** Decide whether interactive calls need their own cap.
+**Description:** Only `/api/plan` and memory reconciliation acquire a semaphore slot. Budget
+optimization sends one refine call per unlocked activity at once, the likeliest burst.
+**Context:** Sharing the planning cap would make chat wait behind long city plans. Recommended to the
+owner: a separate limit of 4 at a time per user, extra requests wait.
+**Next action:** Owner to approve the recommendation.
 
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
