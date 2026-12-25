@@ -143,11 +143,21 @@ const BLANK_VENUE = {
   end_longitude: null
 };
 
-async function groundRenamedActivity(activity, updates, city, enrich = enrichWithPlaceDetails) {
+// venue_name identifies the place and name is only a label, so an answer about the venue wins, even
+// "none": an activity without a venue must not be given a business's hours. With no answer, a new
+// label on an activity that has a venue is taken as the new place.
+function venueAfter(activity, updates) {
+  if ('venue_name' in updates) return updates.venue_name || null;
+  const renamed = updates.name && updates.name !== activity.name;
+  return renamed && activity.venue_name ? updates.name : activity.venue_name || null;
+}
+
+async function groundChangedVenue(activity, updates, city, enrich = enrichWithPlaceDetails) {
   const suggested = { ...updates };
+  const venueName = venueAfter(activity, suggested);
+  const place = venueName || suggested.name || activity.name;
+  if (place === (activity.venue_name || activity.name)) return;
   const openingHours = suggested.timing?.opening_hours || suggested.opening_hours || '';
-  // A null venue_name marks an activity with no venue, which must not be given a business's hours.
-  const venueName = suggested.venue_name ?? (activity.venue_name ? suggested.name : null);
 
   for (const [field, blank] of Object.entries(BLANK_VENUE)) {
     if (field in activity || field in suggested) updates[field] = blank;
@@ -156,7 +166,7 @@ async function groundRenamedActivity(activity, updates, city, enrich = enrichWit
     venue_name: venueName,
     opening_hours: openingHours,
     location: {
-      name: venueName || suggested.name,
+      name: place,
       address: suggested.location?.address || suggested.start_location || '',
       lat: null,
       lng: null
@@ -366,16 +376,14 @@ Return ONLY a JSON object containing the fields that should change. Preserve all
       const updatedName = updates.name || activity.name;
       const updatedCity = updates.city || activity.city;
 
-      if (updates.name && updates.name !== activity.name) {
-        await groundRenamedActivity(activity, updates, updatedCity);
-      }
+      await groundChangedVenue(activity, updates, updatedCity);
 
       const isNewShape = activity.booking !== undefined;
       const existingBookingType = isNewShape ? activity.booking?.type : activity.booking_type;
       const updatedBookingType = updates.booking_type || existingBookingType || 'none';
 
       if (updatedBookingType !== 'none') {
-        const searchName = updates.venue_name || activity.venue_name || updatedName;
+        const searchName = venueAfter(activity, updates) || updatedName;
         const newLinks = buildBookingLinks({
           bookingType: updatedBookingType,
           name: searchName,
@@ -791,4 +799,4 @@ Return ONLY valid JSON (no markdown fences):
   }));
 }
 
-module.exports = { register, groundActivityToPlace, groundRenamedActivity, applyCostShapeToUpdates };
+module.exports = { register, groundActivityToPlace, groundChangedVenue, applyCostShapeToUpdates };

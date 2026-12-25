@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { applyCostShapeToUpdates, groundRenamedActivity } = require('./routes/activities');
+const { applyCostShapeToUpdates, groundChangedVenue } = require('./routes/activities');
 
 const nestedActivity = () => ({
   name: 'Fancy Dinner',
@@ -74,22 +74,22 @@ const oldVenue = {
   location: { name: 'Old Bistro', address: '1 Old Street', lat: 48.85, lng: 2.35 }
 };
 
-async function rename(activity, updates, enrich) {
+async function refine(activity, updates, enrich) {
   const before = structuredClone(activity);
-  await groundRenamedActivity(activity, updates, 'Paris', enrich);
+  await groundChangedVenue(activity, updates, 'Paris', enrich);
   assert.deepEqual(activity, before, 'the original is not changed');
   return { ...activity, ...updates };
 }
 
 test('a renamed activity keeps nothing of the old venue when the new one is not found', async () => {
-  const renamed = await rename(oldVenue, { name: 'New Cafe' }, async () => {});
+  const renamed = await refine(oldVenue, { name: 'New Cafe' }, async () => {});
   assert.deepEqual(renamed.location, { name: 'New Cafe', address: '', lat: null, lng: null });
   assert.equal(renamed.timing.duration_minutes, 90);
   assert.doesNotMatch(JSON.stringify(renamed), /old|48\.85|2\.35|18:00/i);
 });
 
 test('a renamed activity takes on the venue that was found', async () => {
-  const renamed = await rename(oldVenue, { name: 'New Cafe' }, async ([a]) => {
+  const renamed = await refine(oldVenue, { name: 'New Cafe' }, async ([a]) => {
     assert.equal(a.venue_name, 'New Cafe');
     Object.assign(a.location, { lat: 48.9, lng: 2.4 });
     Object.assign(a.timing, { opening_hours: '08:00-16:00' });
@@ -104,8 +104,32 @@ test('a renamed activity takes on the venue that was found', async () => {
 
 test('a renamed activity without a venue stays without one', async () => {
   const walk = { name: 'Canal walk', venue_name: null, location: { address: '', lat: 1, lng: 2 } };
-  const renamed = await rename(walk, { name: 'Free sunset walk', opening_hours: '18:00-22:00' }, async ([a]) => assert.equal(a.venue_name, null));
+  const renamed = await refine(walk, { name: 'Free sunset walk', opening_hours: '18:00-22:00' }, async ([a]) => assert.equal(a.venue_name, null));
   assert.equal(renamed.venue_name, null);
   assert.equal(renamed.location.name, 'Free sunset walk');
   assert.equal(renamed.opening_hours, '18:00-22:00');
+});
+
+test('a new venue under the same label clears the old one', async () => {
+  const swapped = await refine(oldVenue, { venue_name: 'Taberna Nueva, Paris' }, async () => {});
+  assert.equal(swapped.name, 'Old Bistro');
+  assert.deepEqual(swapped.location, { name: 'Taberna Nueva, Paris', address: '', lat: null, lng: null });
+  assert.doesNotMatch(JSON.stringify({ ...swapped, name: '' }), /old|48\.85|2\.35|18:00/i);
+});
+
+test('a venue the model removed stays removed', async () => {
+  for (const venue_name of [null, '']) {
+    const walk = await refine(oldVenue, { name: 'Free sunset walk', venue_name }, async ([a]) => assert.equal(a.venue_name, null));
+    assert.equal(walk.venue_name, null);
+    assert.equal(walk.place_id, null);
+  }
+});
+
+test('a new label for the same venue keeps its details and skips the lookup', async () => {
+  const lookup = async () => assert.fail('looked up');
+  for (const updates of [{ name: 'Late dinner', venue_name: oldVenue.venue_name }, { why_it_fits: 'cheap' }]) {
+    const relabelled = await refine(oldVenue, updates, lookup);
+    assert.deepEqual(relabelled.location, oldVenue.location);
+    assert.equal(relabelled.place_id, 'OLDID');
+  }
 });

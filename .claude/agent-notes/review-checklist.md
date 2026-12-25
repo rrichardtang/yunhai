@@ -64,9 +64,11 @@ twice; a failed leg vanished when its city also succeeded elsewhere.
 ### C4 Saved references still point at something
 After a restore or rebuild, does each id, day or index still exist, and in this city or trip?
 When an item is renamed or swapped, list every field that describes the old one and clear them together,
-even if looking up the new one fails.
+even if looking up the new one fails. Decide that it changed from the field that identifies it
+(`venue_name`), not from its label, and treat an explicit null as an answer.
 *Past:* a failed arrange put activities back on days that no longer existed; a refined activity kept the
-old venue's address, hours, photo and Maps link.
+old venue's address, hours, photo and Maps link, first when the lookup failed, then when only the
+label stayed the same.
 
 ### C5 A failure is not an answer
 Outage, timeout and refusal must stay distinct from "none found". They are never cached as a result

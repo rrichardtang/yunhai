@@ -2295,7 +2295,7 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `scripts/prePushReview.js`: `--record` now needs felix's answer to every item for the exact commit;
   `--docs-only` accepts Markdown-only pushes.
 - A refined activity that changes venue no longer keeps the old venue's address, opening hours, price
-  level, photo or Maps link, and is looked up under its new name (`groundRenamedActivity` in `src/routes/activities.js`).
+  level, photo or Maps link, and is looked up under its new name (`groundChangedVenue` in `src/routes/activities.js`).
 - The gate refuses uncommitted code and refuses the push if it crashes.
 - Fixed what the rules found: 11 async routes were missing `asyncHandler`;
   coordinate parsing now lives in `toCoords` (`services/geo.js`); `.ics` times no longer pass through the
