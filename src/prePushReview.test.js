@@ -22,7 +22,16 @@ test('recognises a push however it is written', () => {
     'git fetch origin && git rebase main && git push -u origin hotfix',
     '(git push)',
     'GIT_TRACE=1 git push',
-    'env FOO=1 /usr/bin/git push'
+    'env FOO=1 /usr/bin/git push',
+    'for i in 1 2 3; do git push && break; sleep 2; done',
+    'if true; then git push; fi',
+    '{ git push; }',
+    '! git push',
+    'until git push; do sleep 1; done',
+    'sudo -E git push',
+    'timeout 60 git push',
+    'nohup git push &',
+    'git \\\n  push'
   ]) {
     assert.equal(isPushCommand(command), true, command);
   }
@@ -82,7 +91,9 @@ test('a review is recorded only when every checklist item is answered for this c
   assert.deepEqual(problems(`${reviewed}\nC1: pass - app.js:10\nC2: n/a - no deletes`), []);
   assert.deepEqual(problems(`${reviewed}\nC1: pass - app.js:10`), ['C2 needs exactly one answer']);
   assert.deepEqual(problems(`${reviewed}\nC1: pass\nC2: n/a - none`), ['C1 has no evidence']);
-  assert.deepEqual(problems(`${reviewed}\nC1: pass/fail - x\nC2: n/a - none`), ['C1 needs exactly one answer']);
+  for (const hedge of ['pass/fail', 'pass-fail']) {
+    assert.deepEqual(problems(`${reviewed}\nC1: ${hedge} - x\nC2: n/a - none`), ['C1 needs exactly one answer']);
+  }
   assert.deepEqual(problems(`${reviewed}\nC1: fail - app.js:10\nC2: n/a - none`), ['C1 failed: app.js:10']);
   assert.equal(problems(`REVIEWED ${'b'.repeat(8)}\nC1: pass - x\nC2: pass - y`).length, 1);
   assert.equal(problems('').length, 3);

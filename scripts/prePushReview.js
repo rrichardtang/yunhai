@@ -19,9 +19,12 @@ const CHECKLIST = path.join(__dirname, '..', '.claude', 'agent-notes', 'review-c
 // `push` rather than stopping at the path.
 const FLAGS_TAKING_A_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
 
+// Shell keywords, wrappers with their flags and durations, and variable assignments.
+const BEFORE_A_COMMAND = /^(sudo|env|command|exec|time|timeout|nohup|xargs|if|then|else|elif|while|until|do|!|\{|-\S*|\d+[smhd]?|\w+=\S*)$/;
+
 function firstGitSubcommand(segment) {
   const tokens = segment.trim().split(/\s+/);
-  while (/^(sudo|env|command|exec|time)$|^\w+=/.test(tokens[0])) tokens.shift();
+  while (tokens.length && BEFORE_A_COMMAND.test(tokens[0])) tokens.shift();
   if (path.basename(tokens.shift() || '') !== 'git') return '';
   while (tokens.length) {
     const token = tokens[0];
@@ -39,6 +42,7 @@ function firstGitSubcommand(segment) {
 // taking the real check with it.
 function isPushCommand(command) {
   return String(command || '')
+    .replace(/\\\n/g, ' ')
     .replace(/'[^']*'|"[^"]*"/g, ' ')
     .split(/[&|;()`\n]/)
     .some((segment) => firstGitSubcommand(segment) === 'push');
@@ -61,7 +65,7 @@ function checklistProblems(checklistText, answersText, headSha) {
     ? [`first line must be "REVIEWED ${headSha.slice(0, 8)}"`]
     : [];
   return wrongCommit.concat(ids.flatMap((id) => {
-    const answers = [...answersText.matchAll(new RegExp(`^\\s*${id}: *(pass|n/a|fail)(?=[\\s-]|$)[^\\w\\n]*(.*)$`, 'gim'))];
+    const answers = [...answersText.matchAll(new RegExp(`^\\s*${id}: *(pass|n/a|fail)(?=\\s|$)[^\\w\\n]*(.*)$`, 'gim'))];
     if (answers.length !== 1) return [`${id} needs exactly one answer`];
     const [, verdict, evidence] = answers[0];
     if (verdict.toLowerCase() === 'fail') return [`${id} failed: ${evidence}`];

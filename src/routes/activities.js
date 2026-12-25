@@ -125,32 +125,51 @@ async function searchPlaceText(input) {
   }
 }
 
-// The client lays `updates` over the old activity, so whatever described the old venue is sent as
-// blank when Places does not know the new one; leaving it out would keep the old venue's value.
+// Everything on an activity that describes its venue rather than the traveller's plan. The client lays
+// `updates` over the old activity, so a field left out of `updates` keeps the old venue's value.
+const BLANK_VENUE = {
+  place_id: null,
+  imageUrl: '',
+  price_level: null,
+  google_rating: null,
+  opening_hours: '',
+  place_lat: null,
+  place_lng: null,
+  start_location: '',
+  end_location: '',
+  start_latitude: null,
+  start_longitude: null,
+  end_latitude: null,
+  end_longitude: null
+};
+
 async function groundRenamedActivity(activity, updates, city, enrich = enrichWithPlaceDetails) {
-  const openingHours = updates.timing?.opening_hours || updates.opening_hours || '';
-  updates.venue_name = updates.venue_name || updates.name;
-  const merged = {
-    ...activity,
-    ...updates,
-    city,
-    price_level: undefined,
+  const suggested = { ...updates };
+  const openingHours = suggested.timing?.opening_hours || suggested.opening_hours || '';
+  // A null venue_name marks an activity with no venue, which must not be given a business's hours.
+  const venueName = suggested.venue_name ?? (activity.venue_name ? suggested.name : null);
+
+  for (const [field, blank] of Object.entries(BLANK_VENUE)) {
+    if (field in activity || field in suggested) updates[field] = blank;
+  }
+  Object.assign(updates, {
+    venue_name: venueName,
     opening_hours: openingHours,
     location: {
-      name: updates.venue_name,
-      address: updates.location?.address || '',
+      name: venueName || suggested.name,
+      address: suggested.location?.address || suggested.start_location || '',
       lat: null,
       lng: null
     }
-  };
-  if (activity.timing) merged.timing = { ...activity.timing, ...updates.timing, opening_hours: openingHours };
-  await enrich([merged], city);
+  });
+  if (activity.timing) updates.timing = { ...activity.timing, ...suggested.timing, opening_hours: openingHours };
 
-  updates.location = merged.location;
-  updates.opening_hours = merged.opening_hours;
-  if (merged.timing) updates.timing = merged.timing;
-  if (Number.isInteger(merged.price_level)) updates.price_level = merged.price_level;
-  else if (updates.price_level == null && activity.price_level != null) updates.price_level = null;
+  const venue = { ...activity, ...updates, city };
+  await enrich([venue], city);
+  for (const field of ['location', 'opening_hours', 'imageUrl', 'price_level']) {
+    if (field in venue) updates[field] = venue[field];
+  }
+  updates.price_level ??= suggested.price_level ?? null;
 }
 
 function groundActivityToPlace(activity, place, { cost = null, costType = 'per_person' } = {}) {
@@ -347,7 +366,7 @@ Return ONLY a JSON object containing the fields that should change. Preserve all
       const updatedName = updates.name || activity.name;
       const updatedCity = updates.city || activity.city;
 
-      if (updates.name && updates.name !== activity.name && process.env.GOOGLE_MAPS_API_KEY) {
+      if (updates.name && updates.name !== activity.name) {
         await groundRenamedActivity(activity, updates, updatedCity);
       }
 

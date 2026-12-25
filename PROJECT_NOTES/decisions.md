@@ -1278,4 +1278,5 @@ one-line pattern found.
 checklist only: relies on attention every time. Editing felix's own definition: it is synced from another
 repo and shared across projects.
 **Tradeoffs:** Line patterns miss code written in an unusual shape, and the judgement items depend on the
-reviewer. The gate runs only for Claude sessions; a push from a plain terminal is not checked.
+reviewer. The gate runs only for Claude sessions; a push from a plain terminal is not checked. It also cannot catch
+its own file failing to load, or a push hidden in a quoted command such as `bash -c`.

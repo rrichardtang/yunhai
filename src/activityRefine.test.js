@@ -60,29 +60,52 @@ test('non-numeric cost values are ignored', () => {
   assert.equal(updates.estimated_cost_usd, 'free');
 });
 
-test('a renamed activity never keeps the old venue location or hours', async () => {
-  const original = {
-    name: 'Old Bistro',
-    venue_name: 'Old Bistro, Paris',
-    price_level: 3,
-    opening_hours: '18:00-23:00',
-    timing: { duration_minutes: 90, opening_hours: '18:00-23:00' },
-    location: { name: 'Old Bistro', address: '1 Old Street', lat: 48.85, lng: 2.35 }
-  };
-  const refine = async (enrich) => {
-    const updates = { name: 'New Cafe' };
-    await groundRenamedActivity(original, updates, 'Paris', enrich);
-    return { ...original, ...updates };
-  };
+const oldVenue = {
+  name: 'Old Bistro',
+  venue_name: 'Old Bistro, Paris',
+  place_id: 'OLDID',
+  imageUrl: 'OLDPHOTO',
+  price_level: 3,
+  opening_hours: '18:00-23:00',
+  start_location: '1 Old Street',
+  start_latitude: 48.85,
+  start_longitude: 2.35,
+  timing: { duration_minutes: 90, opening_hours: '18:00-23:00' },
+  location: { name: 'Old Bistro', address: '1 Old Street', lat: 48.85, lng: 2.35 }
+};
 
-  const notFound = await refine(async () => {});
-  assert.deepEqual(notFound.location, { name: 'New Cafe', address: '', lat: null, lng: null });
-  assert.equal(notFound.opening_hours, '');
-  assert.deepEqual(notFound.timing, { duration_minutes: 90, opening_hours: '' });
-  assert.equal(notFound.price_level, null);
+async function rename(activity, updates, enrich) {
+  const before = structuredClone(activity);
+  await groundRenamedActivity(activity, updates, 'Paris', enrich);
+  assert.deepEqual(activity, before, 'the original is not changed');
+  return { ...activity, ...updates };
+}
 
-  const found = await refine(async ([a]) => { assert.equal(a.venue_name, 'New Cafe'); Object.assign(a.location, { lat: 48.9, lng: 2.4 }); a.price_level = 1; });
-  assert.equal(found.location.lat, 48.9);
-  assert.equal(found.price_level, 1);
-  assert.equal(original.location.lat, 48.85);
+test('a renamed activity keeps nothing of the old venue when the new one is not found', async () => {
+  const renamed = await rename(oldVenue, { name: 'New Cafe' }, async () => {});
+  assert.deepEqual(renamed.location, { name: 'New Cafe', address: '', lat: null, lng: null });
+  assert.equal(renamed.timing.duration_minutes, 90);
+  assert.doesNotMatch(JSON.stringify(renamed), /old|48\.85|2\.35|18:00/i);
+});
+
+test('a renamed activity takes on the venue that was found', async () => {
+  const renamed = await rename(oldVenue, { name: 'New Cafe' }, async ([a]) => {
+    assert.equal(a.venue_name, 'New Cafe');
+    Object.assign(a.location, { lat: 48.9, lng: 2.4 });
+    Object.assign(a.timing, { opening_hours: '08:00-16:00' });
+    Object.assign(a, { opening_hours: '08:00-16:00', price_level: 1, imageUrl: 'NEWPHOTO' });
+  });
+  assert.equal(renamed.location.lat, 48.9);
+  assert.equal(renamed.timing.opening_hours, '08:00-16:00');
+  assert.equal(renamed.price_level, 1);
+  assert.equal(renamed.imageUrl, 'NEWPHOTO');
+  assert.equal(renamed.place_id, null);
+});
+
+test('a renamed activity without a venue stays without one', async () => {
+  const walk = { name: 'Canal walk', venue_name: null, location: { address: '', lat: 1, lng: 2 } };
+  const renamed = await rename(walk, { name: 'Free sunset walk', opening_hours: '18:00-22:00' }, async ([a]) => assert.equal(a.venue_name, null));
+  assert.equal(renamed.venue_name, null);
+  assert.equal(renamed.location.name, 'Free sunset walk');
+  assert.equal(renamed.opening_hours, '18:00-22:00');
 });
