@@ -1,3 +1,4 @@
+const { asyncHandler } = require('../middleware/asyncHandler');
 const OpenAI = require('openai');
 const { getAuthedUserId, parseUserId } = require('../middleware/auth');
 const { recall } = require('../memory');
@@ -55,7 +56,7 @@ async function runChatTurn({ openai, messages, braveConfigured, search = runWebS
 }
 
 function register(app) {
-  app.post('/api/chat/message', async (req, res) => {
+  app.post('/api/chat/message', asyncHandler(async (req, res) => {
     const { sessionId, message, tripContext, tripId = null } = req.body || {};
     if (!sessionId || !message || typeof message !== 'string') {
       return res.status(400).json({ error: 'sessionId and message are required' });
@@ -99,7 +100,7 @@ function register(app) {
       }
       return res.status(500).json({ error: error.message || 'Chat request failed' });
     }
-  });
+  }));
 
   app.get('/api/chat/session/:sessionId', (req, res) => {
     const { sessionId } = req.params;

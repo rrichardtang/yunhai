@@ -8,6 +8,7 @@ const { searchCityActivities, searchTopRestaurants, searchInsiderTips, searchSho
 const { enrichWithPlaceDetails } = require('./services/placesEnrich');
 const { formatProfileForEnrichment } = require('./services/profilePrompt');
 const { shortCity } = require('./services/imageQuery');
+const { toCoords } = require('./services/geo');
 const { debugLog } = require('./services/debugLog');
 const { isLegacyActivity, parseTimeString, parseDurationToMinutes } = require('../shared/activityMigration');
 
@@ -300,11 +301,7 @@ function normalizeActivity(raw = {}, fallbackCity = '') {
 }
 
 function coordsOf(source = {}) {
-  const lat = Number(source.latitude);
-  const lng = Number(source.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  if (lat === 0 && lng === 0) return null;
-  return { lat, lng };
+  return toCoords(source.latitude, source.longitude);
 }
 
 // The client sends a single `accommodation`; older payloads carried an

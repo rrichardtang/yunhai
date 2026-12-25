@@ -4,7 +4,7 @@ const { scheduledDays } = require('./scheduledDays');
 
 function toIcsDate(date) {
   const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}T${pad(date.getHours())}${pad(date.getMinutes())}00`;
+  return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}00`;
 }
 
 function escapeIcsText(value = '') {
@@ -33,7 +33,7 @@ function buildItineraryIcs(itinerary = {}, { metadataMode = 'compact' } = {}) {
       const durationHours = Math.max(0.5, Number(activity?.duration_hours || 1.5));
       const durationMinutes = Math.round(durationHours * 60);
 
-      const startDate = new Date(year, month - 1, date, start.hours, start.minutes, 0);
+      const startDate = new Date(Date.UTC(year, month - 1, date, start.hours, start.minutes));
       const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
 
       const summary = activity?.name || 'Travel activity';

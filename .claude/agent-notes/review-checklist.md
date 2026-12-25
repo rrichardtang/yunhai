@@ -1,0 +1,114 @@
+# Review checklist
+
+Every item is a bug that reached this repo. Whoever writes code checks it against this list first;
+`felix-the-fixer` answers every item before a push. The push hook refuses a commit without a full set
+of answers.
+
+**Adding to it:** a confirmed bug or review finding is not fixed until this file or
+`scripts/checkPractices.js` would catch the next one, in the same commit. Prefer a lint rule if a
+machine can spot the shape without false alarms. Otherwise extend the closest item below, and add a
+new one only for a new kind of mistake.
+
+## Automatic (`scripts/checkPractices.js`)
+
+Checked on every Edit/Write, in `npm test`, and across the repo before every push. Not felix's job.
+
+| Rule | Blocks | Past bug |
+|---|---|---|
+| L1 | Unfinished-work markers and stubs | |
+| L2 | Async route without `asyncHandler` | A malformed `/api/arrange` body shut the server down |
+| L3 | Reading or writing JSON stores without `jsonStore` | One corrupt file, then every user's data overwritten |
+| L4 | `Number(lat)` and the like | Missing coordinates became 0,0; a failed venue lookup counted as found |
+| L5 | Dates built in the server's timezone | Calendar events at the wrong hour |
+| L6 | `itinerary.days` instead of `scheduledDays()` | Empty calendar export after an autosave |
+| L7 | Functions nothing calls | About ten dead functions |
+| L8 | Modules only tests load | Tests passed against copies of the live code |
+
+## Judgement (felix answers each one)
+
+End the review with one line per item, and nothing vaguer than a place or a test as evidence:
+
+```
+REVIEWED <commit sha>
+C1: pass - planTrip clears activities after res.ok, app.js:8076
+C2: n/a - no deletes or syncs in the diff
+C3: fail - synced looked up by title, calendarSync.js:207
+```
+
+`n/a` means the diff has nothing of that kind; say what you looked for. If every item is `pass` or
+`n/a` and you have no correctness finding of your own above low severity, record it yourself:
+
+```
+node scripts/prePushReview.js --record <<'ANSWERS'
+REVIEWED ...
+ANSWERS
+```
+
+Otherwise do not record; report the failures.
+
+### C1 Nothing is destroyed before its replacement exists
+Find every clear, delete, overwrite and reset. What if the next step fails, is refused, or is slow?
+*Past:* regenerating a city wiped its activities before the server accepted the request; a failed
+arrange lost the schedule; the snapshot was cleared too early.
+
+### C2 Missing or empty input never triggers a mass delete
+For anything that mirrors or prunes, trace an empty and a partial source.
+*Past:* a trip whose schedule had been lost would have deleted every event from Google Calendar.
+
+### C3 Things are matched by a stable, unique ID
+Not by name, position or content. Trace the same city twice, two items with one name, and an edited
+item.
+*Past:* edited activities became second calendar events; Tokyo twice in a row exported its shared day
+twice; a failed leg vanished when its city also succeeded elsewhere.
+
+### C4 Saved references still point at something
+After a restore or rebuild, does each id, day or index still exist, and in this city or trip?
+*Past:* a failed arrange put activities back on days that no longer existed.
+
+### C5 A failure is not an answer
+Outage, timeout and refusal must stay distinct from "none found". They are never cached as a result
+or swallowed, they do not block later calls, and the user can retry.
+*Past:* a Google outage was cached as "no route"; one failed geocode blocked all later ones; failed
+cities were never offered again; a partial cache entry answered a full lookup.
+
+### C6 Nothing is lost or doubled across an `await`
+Re-read shared state after waiting. What happens on a double click or two requests at once?
+*Past:* memories saved while an AI call ran were overwritten; two quick syncs would duplicate events.
+
+### C7 Ranges behave at their edges
+Try touching, zero-length, missing-end and identical ranges. A shared travel day or hotel changeover
+day is normal, never a conflict.
+*Past:* transfer days flagged as conflicts in three places; two hotels without check-out dates were
+then missed.
+
+### C8 Times come from the schedule and stay valid
+Use the placed start and end before any default duration. Minutes are whole. Check daylight saving,
+and a server in another timezone.
+*Past:* the final step ignored the scheduled end; end times came out as fractional minutes.
+
+### C9 Opening one record leaves nothing of the last
+Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`.
+*Past:* opening a trip kept the previous trip's name, budget and travellers.
+
+### C10 Outside logins expire and get revoked
+Cover expiry, refresh, revocation and a temporary provider error. Identity comes from the session.
+*Past:* calendar sync would stop after an hour; the OAuth callback trusted the user id in the URL.
+
+### C11 Every name matches its source
+Trace each field, enum value and element id the diff reads back to the code that writes it.
+*Past:* open flights and hotels showed "Untitled item", because the page read `title` and `flight`
+where the data says `name` and `transportation`.
+
+### C12 Text parsing survives real text
+Run it on prose, ALL CAPS headings, footers, dates and a missing value.
+*Past:* confirmation codes were read as "number", then as words from capitalised headings.
+
+### C13 The fix covers every place with the same problem
+Search for the same pattern and rule, on both server and browser, and say what you searched for.
+*Past:* the travel-day rule was wrong in trip health, Setup and hotels; the coordinate bug survived one
+review in `activities.js`.
+
+### C14 Tests can fail, and touch nothing real
+A new test fails on the old code and runs the live code. It never writes, restores or deletes files a
+running server uses.
+*Past:* a calendar test could roll back real login and sync data.

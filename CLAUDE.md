@@ -114,19 +114,29 @@ These rules are always active during any code generation, editing, or refactorin
 not opt-in and not something to defer. Reinforce them when output turns verbose, redundant, or
 structurally complex.
 
-One of them is mechanically enforced: `scripts/checkPractices.js` runs as a PostToolUse hook
-(`.claude/settings.json`) and fails any Edit/Write that leaves a TODO/FIXME/XXX/HACK marker or
-placeholder stub. The rest are judgement calls, so the enforcement is self-audit: before
-presenting code, re-read it against this list and fix what violates rather than explaining it.
+**Review checklist.** `.claude/agent-notes/review-checklist.md` lists every kind of bug that has reached
+this repo. Read it before writing or changing code, so the mistake is not made in the first place. When a
+bug or review finding is confirmed, the same commit adds a lint rule or checklist line that would catch
+the next one.
 
-A second hook gates the way out: `scripts/prePushReview.js` runs as a PreToolUse hook on Bash and
-blocks `git push` until the **`felix-the-fixer`** subagent (synced from `rrichardtang/claude-config`
-via the `SessionStart` hook, not a project-local agent) has reviewed the exact commit being pushed.
-Run it over the range the block names, act on what it finds, then
-`node scripts/prePushReview.js --record`. The receipt is keyed on HEAD, so a new commit re-opens the
-gate. Recording without a review is for pushes that carry no code (notes, docs) — say so when you do.
-Record and push as two separate commands: the hook inspects the whole command string before any of
-it runs, so `--record && git push` is blocked before the record half executes.
+It is enforced twice:
+
+- `scripts/checkPractices.js` holds the rules a machine can check (L1–L8). It runs as a PostToolUse hook
+  on every Edit/Write, across the repo in `npm test`, and again before a push. By hand:
+  `node scripts/checkPractices.js --all`. Files changed through Bash skip the first of these.
+- `scripts/prePushReview.js` runs as a PreToolUse hook on Bash and blocks `git push` until those rules
+  pass and the **`felix-the-fixer`** subagent (synced from `rrichardtang/claude-config` via the
+  `SessionStart` hook, not a project-local agent) has answered every judgement item (C1–C14) for the
+  exact commit being pushed. Run it over the range the block names and tell it to use the checklist. It
+  records the review itself when everything passes; otherwise fix what failed, commit, and run it again.
+
+The receipt is keyed on HEAD, so a new commit re-opens the gate. Never write felix's answers for it. A
+push that changes only Markdown can use `node scripts/prePushReview.js --record --docs-only`; say so when
+you do. Record and push as two separate commands: the hook inspects the whole command string before any
+of it runs.
+
+The remaining rules below are judgement calls: before presenting code, re-read it against this list and
+fix what violates rather than explaining it.
 
 ### Code Quality
 - Simplify hard-to-read blocks; no overly complex logic

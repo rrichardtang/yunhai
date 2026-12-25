@@ -16,6 +16,14 @@ optimization sends one refine call per unlocked activity at once, the likeliest 
 owner: a separate limit of 4 at a time per user, extra requests wait.
 **Next action:** Owner to approve the recommendation.
 
+## [2026-12-25] Saved-trips list and Trip Health panel are not on any page
+**Status:** Pending input
+**Description:** `public/app.js` renders into `savedItineraries`, `tripHealthSummary` and
+`tripHealthIssues` and scrolls to `tripHealthSection`, but no HTML has those ids, so neither can appear.
+`itineraryGrid` is also missing and only ever cleared.
+**Context:** Found while building the lint rules. The Trip Health badge and popover are separate and work.
+**Next action:** Owner decides: put them back on a page, or delete the code.
+
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes

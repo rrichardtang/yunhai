@@ -271,7 +271,7 @@ Return ONLY valid JSON (no markdown fences): a single activity object matching t
     return res.json({ activity });
   }));
 
-  app.post('/api/activity/refine', async (req, res) => {
+  app.post('/api/activity/refine', asyncHandler(async (req, res) => {
     const refineStartTs = Date.now();
     if (!process.env.OPENAI_API_KEY) {
       debugLog('activity-refine', `REJECT reason=openai_key_missing`);
@@ -327,7 +327,7 @@ Return ONLY a JSON object containing the fields that should change. Preserve all
         delete merged.price_level;
         if (activity.timing) merged.timing = { ...activity.timing, ...(updates.timing || {}) };
         await enrichWithPlaceDetails([merged], updatedCity);
-        if (Number.isFinite(Number(merged.location?.lat)) && Number.isFinite(Number(merged.location?.lng))) {
+        if (hasCoords(merged)) {
           updates.location = merged.location;
           if (merged.opening_hours) updates.opening_hours = merged.opening_hours;
           if (merged.timing) updates.timing = merged.timing;
@@ -370,7 +370,7 @@ Return ONLY a JSON object containing the fields that should change. Preserve all
       debugLog('activity-refine', `ERROR msg="${error?.message || error}" elapsed_ms=${Date.now() - refineStartTs}`);
       return res.status(500).json({ error: error.message || 'Failed to refine activity' });
     }
-  });
+  }));
 
   app.post('/api/activity/replace', asyncHandler(async (req, res) => {
     const replaceStartTs = Date.now();

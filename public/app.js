@@ -231,7 +231,7 @@ function geocodeQueryQueued(query) {
       const rows = await res.json();
       const hit = Array.isArray(rows) ? rows[0] : null;
       if (!hit?.lat || !hit?.lon) return null;
-      const coords = { lat: Number(hit.lat), lng: Number(hit.lon), label: hit.display_name || query };
+      const coords = { lat: normalizeCoordinate(hit.lat), lng: normalizeCoordinate(hit.lon), label: hit.display_name || query };
       if (Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
         geocodeCache[key] = coords;
         persistGeocodeCache();
@@ -290,8 +290,8 @@ async function resolvePlace(activity = {}, cityName = '') {
       return null;
     }
     const value = {
-      lat: Number(data.lat),
-      lng: Number(data.lng),
+      lat: normalizeCoordinate(data.lat),
+      lng: normalizeCoordinate(data.lng),
       placeId: data.placeId || null,
       priceLevel: typeof data.priceLevel === 'number' ? data.priceLevel : null,
       rating: typeof data.rating === 'number' ? data.rating : null,
@@ -4860,7 +4860,7 @@ async function openActivityMapOverlay(selectedActivityId = null) {
     const tryLogistics = async (type, obj) => {
       if (!obj) return;
       if (obj.latitude && obj.longitude) {
-        logisticsPoints.push({ type, lat: Number(obj.latitude), lng: Number(obj.longitude), label: obj.address || obj.location || type });
+        logisticsPoints.push({ type, lat: normalizeCoordinate(obj.latitude), lng: normalizeCoordinate(obj.longitude), label: obj.address || obj.location || type });
       } else {
         const query = obj.address || obj.location;
         if (query) {

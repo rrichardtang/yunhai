@@ -2286,3 +2286,15 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `src/tripHealth.js`, Setup overlap count in `public/app.js`: cities sharing a travel day, and hotels
   sharing a checkout/check-in day, are no longer conflicts. Longer overlaps still are.
 - Added `@photostructure/tz-lookup`. Suite 309 to 318 tests, all passing; Google was faked.
+
+## [2026-12-25] Review checklist: lint rules and felix's push gate
+- `.claude/agent-notes/review-checklist.md` (new): 8 automatic rules and 14 judgement items, each from a
+  bug that reached the repo. `felix.md` and `bob.md` (new) point both agents to it.
+- `scripts/checkPractices.js`: rules L1-L8, on every Edit/Write, in `npm test` and before a push. Run on
+  the code from before the review they report 78 places; on the current code, none.
+- `scripts/prePushReview.js`: `--record` now needs felix's answer to every item for the exact commit;
+  `--docs-only` accepts Markdown-only pushes.
+- Fixed what the rules found: a refined activity whose new venue could not be found was given an empty
+  location as if found (`src/routes/activities.js`); 11 async routes were missing `asyncHandler`;
+  coordinate parsing now lives in `toCoords` (`services/geo.js`); `.ics` times no longer pass through the
+  server's timezone; removed the unused `isVenueActivity`.

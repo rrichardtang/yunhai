@@ -79,8 +79,8 @@
   function actCoords(activity = {}) {
     const { lat, lng } = activity.location || {};
     if (lat == null || lng == null) return null;
-    const coords = { lat: Number(lat), lng: Number(lng) };
-    return Number.isFinite(coords.lat) && Number.isFinite(coords.lng) ? coords : null;
+    const [latitude, longitude] = [lat, lng].map(Number);
+    return Number.isFinite(latitude) && Number.isFinite(longitude) ? { lat: latitude, lng: longitude } : null;
   }
 
   function googleMapsLinkHtml(activity = {}) {

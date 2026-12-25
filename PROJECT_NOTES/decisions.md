@@ -1267,3 +1267,15 @@ is 88 KB with no dependencies.
 **Reasoning:** Owner: it is normal to travel from A to B and do activities in both on the same day.
 **Alternatives rejected:** Flagging it as a lower-severity notice.
 **Tradeoffs:** None known.
+
+## [2026-12-25] Past bugs become lint rules first, checklist items second
+**Decision:** Rules a machine can check live in `scripts/checkPractices.js` and cannot be waived at push
+time. The rest are questions felix must answer with evidence before a push is recorded. Every confirmed
+finding extends one of the two in the commit that fixes it.
+**Reasoning:** Owner wants confirmed errors never to return. A review alone missed a coordinate bug that a
+one-line pattern found.
+**Alternatives rejected:** ESLint: a new dependency, and most of these rules are specific to this app. A
+checklist only: relies on attention every time. Editing felix's own definition: it is synced from another
+repo and shared across projects.
+**Tradeoffs:** Line patterns miss code written in an unusual shape, and the judgement items depend on the
+reviewer. The gate runs only for Claude sessions; a push from a plain terminal is not checked.

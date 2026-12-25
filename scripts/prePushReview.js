@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-// PreToolUse hook: holds `git push` until the felix-the-fixer subagent has looked at the exact
-// code being pushed. The receipt is keyed on HEAD, so a new commit invalidates it automatically —
-// what gets reviewed is a code state, not a session.
+// PreToolUse hook: holds `git push` until the lint rules pass and the felix-the-fixer subagent has
+// answered every item of the review checklist for the exact code being pushed. The receipt is keyed
+// on HEAD, so a new commit invalidates it automatically — what gets reviewed is a code state, not a
+// session.
 //
-// Reads the hook payload on stdin, exits 2 with instructions when the receipt is missing or stale,
-// which feeds the block back into the session. `--record` writes the receipt for the current HEAD.
+// Reads the hook payload on stdin, exits 2 with instructions when the push may not go ahead, which
+// feeds the block back into the session. `--record` reads felix's answers on stdin and writes the
+// receipt for the current HEAD; `--record --docs-only` needs no answers but accepts only Markdown.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { repoViolations, report } = require('./checkPractices');
 
 const RECEIPT = path.join(__dirname, '..', '.claude', 'pre-push-review.json');
+const CHECKLIST = path.join(__dirname, '..', '.claude', 'agent-notes', 'review-checklist.md');
 
 // Global git flags that consume the token after them, so `git -C /repo push` still resolves to
 // `push` rather than stopping at the path.
@@ -49,6 +53,22 @@ function reviewIsCurrent(receiptText, headSha) {
   }
 }
 
+function checklistProblems(checklistText, answersText, headSha) {
+  const ids = [...checklistText.matchAll(/^### (C\d+)\b/gm)].map((m) => m[1]);
+  if (!ids.length) return ['the checklist has no items'];
+  const reviewed = answersText.match(/^\s*REVIEWED ([0-9a-f]{7,40})\b/m)?.[1];
+  const wrongCommit = !reviewed || !headSha.startsWith(reviewed)
+    ? [`first line must be "REVIEWED ${headSha.slice(0, 8)}"`]
+    : [];
+  return wrongCommit.concat(ids.flatMap((id) => {
+    const answers = [...answersText.matchAll(new RegExp(`^\\s*${id}: *(pass|n/a|fail)\\b[^\\w\\n]*(.*)$`, 'gim'))];
+    if (answers.length !== 1) return [`${id} needs exactly one answer`];
+    const [, verdict, evidence] = answers[0];
+    if (verdict.toLowerCase() === 'fail') return [`${id} failed: ${evidence}`];
+    return evidence.trim() ? [] : [`${id} has no evidence`];
+  }));
+}
+
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
@@ -57,8 +77,30 @@ function readReceipt() {
   return fs.existsSync(RECEIPT) ? fs.readFileSync(RECEIPT, 'utf8') : '';
 }
 
+function pushRange() {
+  try {
+    return `${git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}')}..HEAD`;
+  } catch {
+    return 'origin/main..HEAD';
+  }
+}
+
+function recordProblems(headSha, docsOnly) {
+  if (!docsOnly) return checklistProblems(fs.readFileSync(CHECKLIST, 'utf8'), fs.readFileSync(0, 'utf8'), headSha);
+  return git('diff', '--name-only', pushRange()).split('\n')
+    .filter((file) => file && !file.endsWith('.md'))
+    .map((file) => `${file} is not documentation`);
+}
+
 function record() {
-  const receipt = { sha: git('rev-parse', 'HEAD'), branch: git('rev-parse', '--abbrev-ref', 'HEAD'), reviewedAt: new Date().toISOString() };
+  const sha = git('rev-parse', 'HEAD');
+  const problems = recordProblems(sha, process.argv.includes('--docs-only'));
+  if (problems.length) {
+    process.stderr.write(`Review not recorded:\n${problems.map((p) => `  ${p}\n`).join('')}`);
+    process.exitCode = 1;
+    return;
+  }
+  const receipt = { sha, branch: git('rev-parse', '--abbrev-ref', 'HEAD'), reviewedAt: new Date().toISOString() };
   fs.mkdirSync(path.dirname(RECEIPT), { recursive: true });
   fs.writeFileSync(RECEIPT, `${JSON.stringify(receipt, null, 2)}\n`);
   process.stdout.write(`Recorded pre-push review for ${receipt.sha.slice(0, 8)} on ${receipt.branch}.\n`);
@@ -67,21 +109,21 @@ function record() {
 function main(payload) {
   if (!isPushCommand(payload?.tool_input?.command)) return 0;
 
-  let headSha = '';
-  let range = 'main..HEAD';
-  try {
-    headSha = git('rev-parse', 'HEAD');
-    range = `${git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}')}..HEAD`;
-  } catch {
-    // No upstream yet, or not a git dir — the main..HEAD default already covers the first case.
+  const found = repoViolations();
+  if (found.length) {
+    process.stderr.write(`Push blocked. ${report(found)}`);
+    return 2;
   }
+
+  const headSha = git('rev-parse', 'HEAD');
   if (reviewIsCurrent(readReceipt(), headSha)) return 0;
 
   process.stderr.write(
-    `Push blocked: ${headSha.slice(0, 8) || 'HEAD'} has not been reviewed.\n` +
-    `Run the felix-the-fixer subagent over ${range}, act on anything it finds, then record it:\n` +
-    '  node scripts/prePushReview.js --record\n' +
-    'Record without a review only when the push carries no code (notes, docs) — and say so.\n'
+    `Push blocked: ${headSha.slice(0, 8)} has not been reviewed.\n` +
+    `Run the felix-the-fixer subagent over ${pushRange()} and tell it to answer every item in\n` +
+    '.claude/agent-notes/review-checklist.md. It records the review itself once every item passes;\n' +
+    'fix anything it fails and run it again on the new commit.\n' +
+    'A push that changes only Markdown needs no review: node scripts/prePushReview.js --record --docs-only\n'
   );
   return 2;
 }
@@ -104,4 +146,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { isPushCommand, reviewIsCurrent };
+module.exports = { isPushCommand, reviewIsCurrent, checklistProblems };

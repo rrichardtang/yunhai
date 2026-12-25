@@ -3,11 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { violations } = require('../scripts/checkPractices');
+const { violations, repoViolations } = require('../scripts/checkPractices');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'practices-'));
 const write = (name, body) => {
   const file = path.join(dir, name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, body);
   return file;
 };
@@ -40,10 +41,30 @@ test('reports every occurrence with its line number', () => {
   assert.deepEqual(found.map((v) => v.line), [2, 4]);
 });
 
+const PAST_BUGS = {
+  L2: ["app.post('/api/arrange', async (req, res) => {", "app.post('/api/arrange', asyncHandler(async (req, res) => {"],
+  L3: ["const s = JSON.parse(fs.readFileSync(FILE, 'utf8'));", 'const s = readJson(FILE, {});'],
+  L4: ['if (Number.isFinite(Number(merged.location?.lat))) {', 'const late = Number(platform.latency) + toCoords(a.lat, a.lng).lat;'],
+  L5: ['const start = new Date(y, m - 1, d, h, min, 0);', 'const start = new Date(Date.UTC(y, m - 1, d, h, min));'],
+  L6: ['for (const day of itinerary.days) {', 'for (const day of scheduledDays(itinerary)) {']
+};
+
+test('each rule catches the bug it came from and accepts the fix', () => {
+  for (const [id, [bug, fixed]] of Object.entries(PAST_BUGS)) {
+    assert.deepEqual(violations(write('src/bug.js', bug)).map((v) => v.id), [id], bug);
+    assert.deepEqual(violations(write('src/fixed.js', fixed)), [], fixed);
+  }
+});
+
+test('finds functions nothing calls and modules only tests load', () => {
+  const root = path.join(dir, 'repo');
+  write('repo/src/server.js', "const { live } = require('./live');\nlive();\n");
+  write('repo/src/live.js', 'function live() {}\nfunction orphan() {}\nmodule.exports = { live, orphan };\n');
+  write('repo/src/copy.js', 'function copied() {}\nmodule.exports = { copied };\n');
+  write('repo/src/copy.test.js', "const { copied } = require('./copy');\ncopied();\n");
+  assert.deepEqual(repoViolations(root).map((v) => `${v.id} ${v.text}`), ['L7 orphan', 'L8 copy.js']);
+});
+
 test('the repo it guards currently passes it', () => {
-  const sources = ['src', 'scripts']
-    .flatMap((d) => fs.readdirSync(path.join(__dirname, '..', d)).map((f) => path.join(__dirname, '..', d, f)))
-    .filter((f) => f.endsWith('.js'));
-  const offenders = sources.flatMap((f) => violations(f).map((v) => `${path.basename(f)}:${v.line}`));
-  assert.deepEqual(offenders, []);
+  assert.deepEqual(repoViolations().map((v) => `${v.id} ${v.file}:${v.line}`), []);
 });

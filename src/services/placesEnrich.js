@@ -1,13 +1,9 @@
 const placesCache = require('./placesCache');
 const { debugLog } = require('./debugLog');
 const { fetchWithTimeout } = require('./fetchWithTimeout');
-const { haversineKm } = require('./geo');
+const { haversineKm, toCoords } = require('./geo');
 
 const FOOD_TYPES = new Set(['meal', 'nightlife']);
-const VENUE_TYPES = new Set([
-  ...FOOD_TYPES,
-  'museum', 'landmark', 'market', 'tour', 'shopping', 'sports'
-]);
 const ENDPOINT = 'https://places.googleapis.com/v1/places:searchText';
 
 const PRICE_LEVEL_MAP = {
@@ -24,10 +20,6 @@ function activityType(activity) {
 
 function isFoodActivity(activity) {
   return FOOD_TYPES.has(activityType(activity));
-}
-
-function isVenueActivity(activity) {
-  return VENUE_TYPES.has(activityType(activity));
 }
 
 const ALL_DAY = '00:00-23:59';
@@ -180,12 +172,10 @@ function applyDetails(activity, details) {
     if (activity.timing) activity.timing.opening_hours = details.openingHours;
     activity.opening_hours = details.openingHours;
   }
-  const lat = Number(details.location?.latitude);
-  const lng = Number(details.location?.longitude);
-  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+  const coords = toCoords(details.location?.latitude, details.location?.longitude);
+  if (coords) {
     if (!activity.location || typeof activity.location !== 'object') activity.location = {};
-    activity.location.lat = lat;
-    activity.location.lng = lng;
+    Object.assign(activity.location, coords);
   }
   if (details.imageUrl && !activity.imageUrl) activity.imageUrl = details.imageUrl;
 }
@@ -200,12 +190,7 @@ function placesQuery(activity) {
 }
 
 function hasCoords(activity) {
-  const rawLat = activity?.location?.lat;
-  const rawLng = activity?.location?.lng;
-  if (rawLat == null || rawLng == null) return false;
-  const lat = Number(rawLat);
-  const lng = Number(rawLng);
-  return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+  return Boolean(toCoords(activity?.location?.lat, activity?.location?.lng));
 }
 
 // onOutcome is instrumentation for the model bake-off: it reports per activity
@@ -260,10 +245,10 @@ async function enrichWithPlaceDetails(activities, cityName, cityCenter = null, o
     const cacheCoversRequest = cached
       && (cached.minimal ? minimal : Object.prototype.hasOwnProperty.call(cached, 'photoName'));
     if (hasUsefulDetails(cached) && hasLocation(cached) && cacheCoversRequest) {
-      const cLat = Number(cached.location?.latitude);
-      const cLng = Number(cached.location?.longitude);
-      if (cityCenter && Number.isFinite(cLat) && Number.isFinite(cLng)
-        && haversineKm(cityCenter.lat, cityCenter.lng, cLat, cLng) > CITY_REJECT_RADIUS_KM) {
+      const { latitude: cLat, longitude: cLng } = cached.location;
+      const coords = toCoords(cLat, cLng);
+      if (cityCenter && coords
+        && haversineKm(cityCenter.lat, cityCenter.lng, coords.lat, coords.lng) > CITY_REJECT_RADIUS_KM) {
         debugLog('places-fetch', `REJECT name="${lookupName}" city="${cityName}" reason=too_far_cached lat=${cLat} lng=${cLng}`);
       } else {
         debugLog('places-fetch', `OK name="${lookupName}" city="${cityName}" lat=${cLat} lng=${cLng} source=cache`);
@@ -312,9 +297,7 @@ module.exports = {
   enrichWithPlaceDetails,
   hasCoords,
   isFoodActivity,
-  isVenueActivity,
   formatOpeningHoursFromPlaces,
   ALL_DAY,
-  PRICE_LEVEL_MAP,
-  VENUE_TYPES
+  PRICE_LEVEL_MAP
 };

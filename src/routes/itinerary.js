@@ -1,3 +1,4 @@
+const { asyncHandler } = require('../middleware/asyncHandler');
 const { getAuthedUserId, parseUserId } = require('../middleware/auth');
 const {
   saveItinerary,
@@ -105,7 +106,7 @@ function register(app) {
     return res.json({ ok: true, tripHealth });
   });
 
-  app.post('/api/itinerary/:id/trip-health/email-summary', async (req, res) => {
+  app.post('/api/itinerary/:id/trip-health/email-summary', asyncHandler(async (req, res) => {
     try {
       const userId = parseUserId(getAuthedUserId(req));
       const itinerary = getItineraryById(req.params.id, userId);
@@ -121,7 +122,7 @@ function register(app) {
     } catch (error) {
       return res.status(500).json({ error: error.message || 'Failed to send trip health summary email' });
     }
-  });
+  }));
 }
 
 function registerPublic(app) {

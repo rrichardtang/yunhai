@@ -1,7 +1,8 @@
+const { asyncHandler } = require('../middleware/asyncHandler');
 const { pickImageForActivity } = require('../unsplash');
 
 function register(app) {
-  app.get('/api/image', async (req, res) => {
+  app.get('/api/image', asyncHandler(async (req, res) => {
     try {
       const { q, city, type } = req.query;
       if (!q) return res.status(400).json({ error: 'q query param is required' });
@@ -17,7 +18,7 @@ function register(app) {
       }
       return res.status(500).json({ error: error.message || 'Failed to fetch image' });
     }
-  });
+  }));
 }
 
 module.exports = { register };

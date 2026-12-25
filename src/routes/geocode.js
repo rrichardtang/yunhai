@@ -1,7 +1,8 @@
+const { asyncHandler } = require('../middleware/asyncHandler');
 const { nominatimFetch } = require('../middleware/nominatim');
 
 function register(app) {
-  app.get('/api/geocode', async (req, res) => {
+  app.get('/api/geocode', asyncHandler(async (req, res) => {
     const { q } = req.query;
     if (!q) return res.status(400).json({ error: 'Missing q parameter' });
     try {
@@ -13,7 +14,7 @@ function register(app) {
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
-  });
+  }));
 }
 
 module.exports = { register };

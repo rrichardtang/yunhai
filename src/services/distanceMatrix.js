@@ -2,7 +2,7 @@ const commuteCache = require('./commuteCache');
 const { debugLog } = require('./debugLog');
 const { fetchWithTimeout } = require('./fetchWithTimeout');
 const { arrivalBufferMins, departureBufferMins } = require('../../shared/arrangeBuffers');
-const { haversineKm, activityCoords } = require('./geo');
+const { haversineKm, toCoords, activityCoords } = require('./geo');
 
 const DISTANCE_MATRIX_BASE_URL = 'https://maps.googleapis.com/maps/api/distancematrix/json';
 const COMMUTE_MODE_ICON = {
@@ -31,12 +31,8 @@ function isWalkingDistancePair(fromActivity, toActivity) {
 }
 
 function formatLatLng(lat, lng) {
-  if (lat == null || lng == null) return '';
-  const latitude = Number(lat);
-  const longitude = Number(lng);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return '';
-  if (latitude === 0 && longitude === 0) return '';
-  return `${latitude},${longitude}`;
+  const coords = toCoords(lat, lng);
+  return coords ? `${coords.lat},${coords.lng}` : '';
 }
 
 const {

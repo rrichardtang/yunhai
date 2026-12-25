@@ -1,3 +1,4 @@
+const { asyncHandler } = require('../middleware/asyncHandler');
 const {
   getCommuteBetweenActivities,
   getFastestCommuteWithSource
@@ -33,7 +34,7 @@ function clusterByProximity(activities, radiusKm = CLUSTER_RADIUS_KM) {
 }
 
 function register(app) {
-  app.post('/api/commute-matrix', async (req, res) => {
+  app.post('/api/commute-matrix', asyncHandler(async (req, res) => {
     try {
       const activities = Array.isArray(req.body?.activities) ? req.body.activities : [];
       const matrix = {};
@@ -113,9 +114,9 @@ function register(app) {
       debugLog('commute-matrix', `ERROR msg="${err?.message || err}"`);
       return res.json({ matrix: {} });
     }
-  });
+  }));
 
-  app.post('/api/commute', async (req, res) => {
+  app.post('/api/commute', asyncHandler(async (req, res) => {
     const tStart = Date.now();
     try {
       const activities = Array.isArray(req.body?.activities) ? req.body.activities : [];
@@ -154,7 +155,7 @@ function register(app) {
       debugLog('commute', `ERROR msg="${err?.message || err}" elapsed_ms=${Date.now() - tStart}`);
       return res.json({ commutes: [] });
     }
-  });
+  }));
 }
 
 module.exports = { register };

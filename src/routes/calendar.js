@@ -1,3 +1,4 @@
+const { asyncHandler } = require('../middleware/asyncHandler');
 const { getAuthedUserId, parseUserId } = require('../middleware/auth');
 const { getItineraryById } = require('../itineraryStore');
 const {
@@ -42,7 +43,7 @@ function register(app) {
     return res.json({ connected: Boolean(token?.accessToken) });
   });
 
-  app.get('/api/calendar/google/oauth/callback', async (req, res) => {
+  app.get('/api/calendar/google/oauth/callback', asyncHandler(async (req, res) => {
     try {
       const code = String(req.query.code || '').trim();
       const stateRaw = String(req.query.state || '').trim();
@@ -58,9 +59,9 @@ function register(app) {
     } catch (error) {
       return res.status(500).send(`OAuth callback failed: ${error.message || 'unknown error'}`);
     }
-  });
+  }));
 
-  app.post('/api/itinerary/:id/calendar/google/precheck', async (req, res) => {
+  app.post('/api/itinerary/:id/calendar/google/precheck', asyncHandler(async (req, res) => {
     try {
       const userId = parseUserId(getAuthedUserId(req));
       const itinerary = getItineraryById(req.params.id, userId);
@@ -76,9 +77,9 @@ function register(app) {
     } catch (error) {
       return res.status(error.statusCode || 500).json({ error: error.message || 'Conflict check failed' });
     }
-  });
+  }));
 
-  app.post('/api/itinerary/:id/calendar/google/sync', async (req, res) => {
+  app.post('/api/itinerary/:id/calendar/google/sync', asyncHandler(async (req, res) => {
     try {
       const userId = parseUserId(getAuthedUserId(req));
       const itinerary = getItineraryById(req.params.id, userId);
@@ -97,7 +98,7 @@ function register(app) {
     } catch (error) {
       return res.status(error.statusCode || 500).json({ error: error.message || 'Google Calendar sync failed' });
     }
-  });
+  }));
 
   app.get('/api/itinerary/:id/calendar.ics', (req, res) => {
     const userId = parseUserId(getAuthedUserId(req));

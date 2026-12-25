@@ -1,3 +1,4 @@
+const { asyncHandler } = require('../middleware/asyncHandler');
 const Anthropic = require('@anthropic-ai/sdk');
 const { getAuthedUserId, parseUserId } = require('../middleware/auth');
 const {
@@ -82,7 +83,7 @@ function register(app) {
     }
   });
 
-  app.post('/api/profile/enrich', async (req, res) => {
+  app.post('/api/profile/enrich', asyncHandler(async (req, res) => {
     if (!process.env.ANTHROPIC_API_KEY) {
       return res.status(503).json({ error: 'Anthropic API key not configured' });
     }
@@ -113,7 +114,7 @@ function register(app) {
     } catch (error) {
       return res.status(500).json({ error: error.message || 'Failed to enrich profile' });
     }
-  });
+  }));
 }
 
 module.exports = { register };

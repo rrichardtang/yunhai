@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isPushCommand, reviewIsCurrent } = require('../scripts/prePushReview');
+const fs = require('fs');
+const path = require('path');
+const { isPushCommand, reviewIsCurrent, checklistProblems } = require('../scripts/prePushReview');
 
 const HEAD = 'a'.repeat(40);
 const receipt = (sha) => JSON.stringify({ sha, branch: 'x', reviewedAt: '2026-08-17T00:00:00Z' });
@@ -65,4 +67,22 @@ test('rejects a missing, empty, or unreadable receipt', () => {
   assert.equal(reviewIsCurrent('not json at all', HEAD), false);
   assert.equal(reviewIsCurrent('{}', HEAD), false);
   assert.equal(reviewIsCurrent(receipt(HEAD), ''), false);
+});
+
+test('a review is recorded only when every checklist item is answered for this commit', () => {
+  const checklist = '# List\n### C1 First\ntext\n### C2 Second\n';
+  const problems = (answers) => checklistProblems(checklist, answers, HEAD);
+  const reviewed = `REVIEWED ${HEAD.slice(0, 8)}`;
+
+  assert.deepEqual(problems(`${reviewed}\nC1: pass - app.js:10\nC2: n/a - no deletes`), []);
+  assert.deepEqual(problems(`${reviewed}\nC1: pass - app.js:10`), ['C2 needs exactly one answer']);
+  assert.deepEqual(problems(`${reviewed}\nC1: pass\nC2: n/a - none`), ['C1 has no evidence']);
+  assert.deepEqual(problems(`${reviewed}\nC1: fail - app.js:10\nC2: n/a - none`), ['C1 failed: app.js:10']);
+  assert.equal(problems(`REVIEWED ${'b'.repeat(8)}\nC1: pass - x\nC2: pass - y`).length, 1);
+  assert.equal(problems('').length, 3);
+});
+
+test('the gate sees every item in the real checklist', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', '.claude', 'agent-notes', 'review-checklist.md'), 'utf8');
+  assert.equal(checklistProblems(text, `REVIEWED ${HEAD}`, HEAD).length, text.match(/^### /gm).length);
 });
