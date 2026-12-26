@@ -23,6 +23,12 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 **Context:** Found by felix at `ae4c5d5`; none blocked the push. No live model has run the new refine prompt.
 **Next action:** Fix the three together; run one keyed budget optimization that swaps a venue.
 
+## [2026-12-26] Editing a saved trip silently replaces an unsaved draft
+**Status:** Pending input
+**Description:** Only one draft is stored (`travelplanner_snapshot`), so opening a saved trip and saving any
+change to it overwrites an unsaved draft for good.
+**Next action:** Owner to approve a warning before the overwrite, or a separate slot for drafts.
+
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes

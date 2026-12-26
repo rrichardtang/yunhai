@@ -925,8 +925,8 @@ function stepFromPath() {
   return index === -1 ? 1 : index + 1;
 }
 
-// Every interactive way out of Setup goes through this: the Next button, the step chips, browser
-// back/forward, and the Trip Health badge in the topbar. With no cities there is nothing to plan and
+// Every interactive way out of Setup goes through this: the Next button, the step chips and browser
+// back/forward. With no cities there is nothing to plan and
 // nothing to review: the regenerate dialog builds its checkboxes from state.cities, so an empty list
 // renders a modal with no rows whose every exit resolves null — which reads as "user declined" and
 // lands on Review showing activities for cities that are gone. maxStep is monotonic and is never
@@ -4129,6 +4129,7 @@ function renderActivities() {
   // #budgetTracker, so it has nothing to do with the review filter. Leaving it behind the return
   // froze the approved count and budget bar whenever a filter matched nothing.
   renderBudgetTracker();
+  renderTripHealthBadge();
 
   if (!filteredActivities.length) {
     els.activitiesGrid.innerHTML = '<div class="item"><strong>No activities match your filters.</strong><p>Try clearing search/filter settings.</p></div>';
@@ -7933,7 +7934,6 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
   }
 
   clearSnapshot();
-  renderMyTrips();
   if (regenSet) {
     const lockedIds = new Set(Object.values(lockedByCity).flat().map((a) => a.id));
     const removedIds = new Set(
@@ -8678,9 +8678,15 @@ function step1Fingerprint() {
   return JSON.stringify(step1Snapshot());
 }
 
+// My Trips lists the stored draft, so whatever changes the draft redraws the list.
+window.addEventListener('storage', (e) => {
+  if (e.key === SNAPSHOT_KEY) renderMyTrips();
+});
+
 function clearSnapshot() {
   persist.remove(SNAPSHOT_KEY);
   syncToServer('snapshot', null);
+  renderMyTrips();
 }
 
 function saveSnapshot() {
@@ -8708,6 +8714,7 @@ function saveSnapshot() {
   };
   persist.saveJson(SNAPSHOT_KEY, payload);
   syncToServer('snapshot', payload);
+  renderMyTrips();
 
   if (state.currentItineraryId) {
     apiFetch(`/api/itinerary/${encodeURIComponent(state.currentItineraryId)}`, {
@@ -8907,7 +8914,6 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
       if (!confirmed) return;
       clearSnapshot();
       resetChatSession();
-      renderMyTrips();
       resetToFresh();
       onChange?.();
     });
@@ -9779,8 +9785,8 @@ els.profileAiSummary?.addEventListener('blur', () => {
 
 els.deleteProfileBtn?.addEventListener('click', deleteActiveProfile);
 els.tripHealthBadge?.addEventListener('click', () => {
-  renderTripHealthBadge();
   els.tripHealthPopover?.classList.toggle('hidden');
+  renderTripHealthBadge();
 });
 document.getElementById('checklistBtn')?.addEventListener('click', openChecklistModal);
 document.getElementById('checklistModalClose')?.addEventListener('click', closeChecklistModal);

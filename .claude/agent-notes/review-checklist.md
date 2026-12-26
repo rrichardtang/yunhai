@@ -99,8 +99,10 @@ and a server in another timezone.
 
 ### C9 Opening one record leaves nothing of the last
 Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`.
+Anything on screen that shows stored state is redrawn where that state changes, not at each caller.
 *Past:* opening a trip kept the previous trip's name, budget and travellers; a popover
-stayed open, describing a deleted trip, once its only close button was removed.
+stayed open, describing a deleted trip, once its only close button was removed; a draft's
+row opened another trip that had since been saved over it.
 
 ### C10 Outside logins expire and get revoked
 Cover expiry, refresh, revocation and a temporary provider error. Identity comes from the session.
