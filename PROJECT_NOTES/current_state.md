@@ -31,8 +31,8 @@ Production planning is one `gpt-5.6` call per city with `SYSTEM_PROMPT_GPT_LEAN`
 - Deploys via `deployment/promotion.sh` only.
 
 ## Risks
-- A clean `npm test` is not enough for frontend state logic. Run new browser scenarios against the
-  old code too and confirm they fail there.
+- A clean `npm test` is not enough for frontend state logic. Add a test in `browser/` and confirm it
+  fails on the old code.
 - Calendar sync now deletes events it created when their activity leaves the trip; tested against a
   fake Google only (open_items [2026-12-25]).
 - `openaiGenerator()`, the function production planning calls, has no recorded keyed run.

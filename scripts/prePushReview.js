@@ -7,12 +7,13 @@
 // Reads the hook payload on stdin, exits 2 with instructions when the push may not go ahead, which
 // feeds the block back into the session. `--record` reads felix's answers on stdin and writes the
 // receipt for the current HEAD; `--record --docs-only` needs no answers but accepts only Markdown.
+// Browser tests run when recording, not in the hook: a hook that times out would let the push through.
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const RECEIPT = path.join(__dirname, '..', '.claude', 'pre-push-review.json');
-const CHECKED_PATHS = ['src', 'scripts', 'shared', 'public', '.claude/agent-notes/review-checklist.md'];
+const CHECKED_PATHS = ['src', 'scripts', 'shared', 'public', 'browser', 'package.json', '.claude/agent-notes/review-checklist.md'];
 const CHECKLIST = path.join(__dirname, '..', '.claude', 'agent-notes', 'review-checklist.md');
 
 // Global git flags that consume the token after them, so `git -C /repo push` still resolves to
@@ -89,8 +90,16 @@ function pushRange() {
   }
 }
 
+function browserTestProblems() {
+  const { status, stdout, stderr } = spawnSync('npm', ['run', '-s', 'test:browser'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+  return status === 0 ? [] : [`browser tests failed:\n${stdout}${stderr}`];
+}
+
 function recordProblems(headSha, docsOnly) {
-  if (!docsOnly) return checklistProblems(fs.readFileSync(CHECKLIST, 'utf8'), fs.readFileSync(0, 'utf8'), headSha);
+  if (!docsOnly) {
+    const unanswered = checklistProblems(fs.readFileSync(CHECKLIST, 'utf8'), fs.readFileSync(0, 'utf8'), headSha);
+    return unanswered.length ? unanswered : browserTestProblems();
+  }
   const changed = git('diff', '--name-only', '--no-renames', '-z', pushRange()).split('\0').filter(Boolean);
   if (!changed.length) return ['nothing to push, so nothing to record'];
   return changed.filter((file) => !file.endsWith('.md')).map((file) => `${file} is not documentation`);

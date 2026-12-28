@@ -113,7 +113,7 @@ fields nobody resets: fill in one trip, open another, and compare all of `state`
 Anything on screen that shows stored state is redrawn where that state changes, not at each caller.
 List every view built from the same markup, popups included. Drawing a view never changes stored data.
 Prove it by doing what the user does, such as the real click, drag or resize, not by calling the render
-function it should lead to.
+function it should lead to. A bug users can see gets a test in `browser/`.
 *Past:* opening a trip kept the previous trip's name, budget and travellers; a popover
 stayed open, describing a deleted trip, once its only close button was removed; a draft's
 row opened another trip that had since been saved over it, first in a panel, then in a popup; showing

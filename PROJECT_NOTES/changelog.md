@@ -2334,3 +2334,9 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - Checked in Chromium with fake sign-in: 36 steps with real clicks, drags and typing across Review, the
   budget optimizer, Arrange, Finalize and the checklist.
 - Push gate: bugs older than the push no longer block it; felix reports them for `open_items.md`.
+
+## [2026-12-28] Browser tests for the planner
+- `browser/` (new): 15 tests in Chromium for My Trips, Trip Health and Arrange, run with `npm run test:browser`
+  in about 20 seconds. 11 of them fail on the version before the fixes (`692691f`).
+- `scripts/prePushReview.js`: a review is recorded only if they pass, and `browser/` and `package.json` must be committed.
+- Added `playwright` 1.63.0 as a development dependency.

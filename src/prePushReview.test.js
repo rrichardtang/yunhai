@@ -117,6 +117,7 @@ function scratchRepo() {
   for (const name of ['prePushReview.js', 'checkPractices.js']) put(`scripts/${name}`, fs.readFileSync(path.join(__dirname, '..', 'scripts', name)));
   put('.claude/agent-notes/review-checklist.md', '### C1 Only\n');
   put('.gitignore', '.claude/pre-push-review.json\n');
+  put('package.json', '{"scripts":{"test:browser":"exit 0"}}');
   put('src/server.js', 'const a = 1;\n');
   git('init', '-q', '-b', 'main');
   commit();
@@ -142,6 +143,18 @@ test('the gate opens only for a clean, reviewed commit, and a crash keeps it shu
   put('scripts/checkPractices.js', 'throw new Error("broken rule");\n');
   commit();
   assert.equal(push(), 2, 'crashing lint');
+  fs.rmSync(root, { recursive: true });
+});
+
+test('a review is not recorded while a browser test fails', () => {
+  const { root, put, git, gate, commit, push } = scratchRepo();
+  put('package.json', '{"scripts":{"test:browser":"echo resize test failed; exit 1"}}');
+  commit();
+  const sha = git('rev-parse', 'HEAD').toString().trim();
+  const recorded = gate(['--record'], `REVIEWED ${sha}\nC1: pass - server.js:1`);
+  assert.equal(recorded.status, 1);
+  assert.match(recorded.stderr, /resize test failed/);
+  assert.equal(push(), 2);
   fs.rmSync(root, { recursive: true });
 });
 

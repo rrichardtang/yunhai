@@ -1308,3 +1308,10 @@ A proxy with a short read timeout could cut off a request that waits long.
 **Reasoning:** Eight review rounds kept one push open; the last fix for older bugs added worse ones.
 **Alternatives rejected:** Keeping every bug a blocker: each push grows until it has fixed the area around it.
 **Tradeoffs:** Known bugs can stay live. Felix must reproduce a bug on the pushed version to call it older.
+
+## [2026-12-28] Browser tests use node:test and run when a review is recorded
+**Decision:** Playwright as a library inside `node:test`; the live code is served from a temporary copy.
+**Reasoning:** One test runner. The stores write next to the source, so a copy keeps real data safe.
+**Alternatives rejected:** Running them in the push hook: a hook that times out lets the push through.
+`@playwright/test`: a second runner and config for 15 tests.
+**Tradeoffs:** The Playwright version must match the browser installed in cloud sessions.

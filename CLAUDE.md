@@ -23,6 +23,7 @@ Do not ask the user whether to read the notes, or whether to load ponytail — j
 ```bash
 npm start          # Run the server (node src/server.js, port 3457)
 npm test           # Run all tests (node --test "src/**/*.test.js")
+npm run test:browser   # Planner in Chromium, AI/Google/Clerk stubbed (first: npx playwright install chromium)
 ```
 
 To run a single test file:
@@ -108,6 +109,10 @@ Key variables: `ANTHROPIC_API_KEY`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`,
 ## Testing
 
 Uses Node.js built-in `node:test` — no Jest or external runner. Tests live alongside source as `*.test.js`, at the top of `src/` and in its subdirectories; `npm test` globs `src/**/*.test.js` recursively, so a bare `node --test src/*.test.js` silently skips the nested ones. Coverage focuses on: Brave routing logic, trip health/overlap detection, and city name validation. LLM integration is not mocked in tests.
+
+`browser/*.test.js` drives the planner with real clicks, drags and typing; `browser/planner.js` serves the live code
+from a temporary copy, so `data/` is never touched. A fix to `public/app.js` that a user can see gets a test there that
+fails on the old code. Felix's review cannot be recorded while one fails.
 
 ## Engineering Practices
 
