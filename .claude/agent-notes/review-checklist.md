@@ -86,7 +86,7 @@ label stayed the same; Resume fell back to a draft that had been cleared and ove
 ### C5 A failure is not an answer
 Outage, timeout and refusal must stay distinct from "none found". They are never cached as a result
 or swallowed, they do not block later calls, and the user can retry.
-A safety check that crashes must refuse, not allow.
+A safety check that crashes, hangs or finds nothing to check must refuse, not allow.
 *Past:* a Google outage was cached as "no route"; one failed geocode blocked all later ones; failed
 cities were never offered again; a partial cache entry answered a full lookup; a crash in the push gate
 let the push through; a dropped request emptied the My Trips list.

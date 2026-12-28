@@ -92,13 +92,20 @@ function pushRange() {
 
 function browserTestProblems() {
   const { status, stdout, stderr } = spawnSync('npm', ['run', '-s', 'test:browser'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
-  return status === 0 ? [] : [`browser tests failed:\n${stdout}${stderr}`];
+  const ranAndPassed = status === 0 && /^ℹ pass [1-9]/m.test(stdout);
+  return ranAndPassed ? [] : [`browser tests failed, or none ran:\n${stdout}${stderr}`];
+}
+
+function uncommittedCode() {
+  return git('status', '--porcelain', '--', ...CHECKED_PATHS);
 }
 
 function recordProblems(headSha, docsOnly) {
   if (!docsOnly) {
     const unanswered = checklistProblems(fs.readFileSync(CHECKLIST, 'utf8'), fs.readFileSync(0, 'utf8'), headSha);
-    return unanswered.length ? unanswered : browserTestProblems();
+    if (unanswered.length) return unanswered;
+    const uncommitted = uncommittedCode();
+    return uncommitted ? [`commit or stash these first:\n${uncommitted}`] : browserTestProblems();
   }
   const changed = git('diff', '--name-only', '--no-renames', '-z', pushRange()).split('\0').filter(Boolean);
   if (!changed.length) return ['nothing to push, so nothing to record'];
@@ -131,7 +138,7 @@ function main(payload) {
 }
 
 function checkPush() {
-  const uncommitted = git('status', '--porcelain', '--', ...CHECKED_PATHS);
+  const uncommitted = uncommittedCode();
   if (uncommitted) {
     process.stderr.write(`Push blocked: commit or stash these first, so what is checked is what is pushed.\n${uncommitted}\n`);
     return 2;

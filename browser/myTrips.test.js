@@ -5,7 +5,7 @@ const { startPlanner, parisTrip, goTo, openTrip } = require('./planner');
 let planner;
 let context;
 before(async () => { planner = await startPlanner(); });
-after(() => planner.close());
+after(() => planner?.close());
 beforeEach(async () => { context = await planner.newVisitor(); });
 afterEach(async () => {
   await context.close();

@@ -104,6 +104,8 @@ test('the gate sees every item in the real checklist', () => {
   assert.equal(checklistProblems(text, `REVIEWED ${HEAD}`, HEAD).length, text.match(/^### /gm).length);
 });
 
+const browserTests = (command) => JSON.stringify({ scripts: { 'test:browser': command } });
+
 function scratchRepo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'));
   const put = (name, body) => {
@@ -117,7 +119,7 @@ function scratchRepo() {
   for (const name of ['prePushReview.js', 'checkPractices.js']) put(`scripts/${name}`, fs.readFileSync(path.join(__dirname, '..', 'scripts', name)));
   put('.claude/agent-notes/review-checklist.md', '### C1 Only\n');
   put('.gitignore', '.claude/pre-push-review.json\n');
-  put('package.json', '{"scripts":{"test:browser":"exit 0"}}');
+  put('package.json', browserTests('echo ℹ pass 1'));
   put('src/server.js', 'const a = 1;\n');
   git('init', '-q', '-b', 'main');
   commit();
@@ -146,15 +148,22 @@ test('the gate opens only for a clean, reviewed commit, and a crash keeps it shu
   fs.rmSync(root, { recursive: true });
 });
 
-test('a review is not recorded while a browser test fails', () => {
+test('a review is recorded only when browser tests ran and passed on the commit', () => {
   const { root, put, git, gate, commit, push } = scratchRepo();
-  put('package.json', '{"scripts":{"test:browser":"echo resize test failed; exit 1"}}');
-  commit();
-  const sha = git('rev-parse', 'HEAD').toString().trim();
-  const recorded = gate(['--record'], `REVIEWED ${sha}\nC1: pass - server.js:1`);
-  assert.equal(recorded.status, 1);
-  assert.match(recorded.stderr, /resize test failed/);
+  const record = () => {
+    const sha = git('rev-parse', 'HEAD').toString().trim();
+    return gate(['--record'], `REVIEWED ${sha}\nC1: pass - server.js:1`);
+  };
+  for (const command of ['echo ℹ pass 1; exit 1', 'echo ℹ pass 0']) {
+    put('package.json', browserTests(command));
+    commit();
+    assert.match(record().stderr, /browser tests failed, or none ran:\nℹ pass/, command);
+  }
+  put('package.json', browserTests('echo ℹ pass 1'));
+  assert.match(record().stderr, /commit or stash/, 'the fix is not in the commit');
   assert.equal(push(), 2);
+  commit();
+  assert.equal(record().status, 0);
   fs.rmSync(root, { recursive: true });
 });
 

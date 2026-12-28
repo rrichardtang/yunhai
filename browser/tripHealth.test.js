@@ -6,7 +6,7 @@ let planner;
 let context;
 let page;
 before(async () => { planner = await startPlanner(); });
-after(() => planner.close());
+after(() => planner?.close());
 beforeEach(async () => { context = await planner.newVisitor(); });
 afterEach(async () => {
   await context.close();
@@ -56,6 +56,7 @@ test('declining an activity clears its conflict from the open popover', async ()
 test('replacing an activity clears its conflict', async () => {
   planner.stubs['/api/activity/replace'] = (_req, res) => res.json({ activity: { name: 'Boat trip', city: 'Paris', type: 'tour' } });
   await openAt('Review', parisTrip(OVERLAPPING));
+  await showsIssues(CLASH);
   await reviewCard('A').locator('.decline').click();
   await reviewCard('A').locator('.decline-reason').fill('Too long');
   await reviewCard('A').locator('.confirm-replace').click();

@@ -10,6 +10,7 @@ const USER_ID = 'browser-test';
 // The stores write next to the source, so each run serves the live code from its own copy.
 function copyApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planner-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true }));
   for (const name of ['src', 'shared', 'public']) fs.cpSync(path.join(ROOT, name), path.join(dir, name), { recursive: true });
   fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
   return dir;
@@ -50,6 +51,7 @@ async function startPlanner() {
     '/api/userdata': (_req, res) => res.json({ data: { profiles: { activeId: 'me', profiles: [{ id: 'me', name: 'Me' }] } } })
   };
   const server = await serve(dir, stubs);
+  server.unref(); // or a browser that will not start leaves the test run hanging
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   const store = require(path.join(dir, 'src', 'itineraryStore'));
@@ -83,7 +85,6 @@ async function startPlanner() {
       await browser.close();
       server.closeAllConnections();
       server.close();
-      fs.rmSync(dir, { recursive: true });
     }
   };
 }
