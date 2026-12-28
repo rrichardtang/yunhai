@@ -2313,7 +2313,8 @@ follows it, that Places hours never reach it, and that a named venue still gets 
   behind "Show N older trips". Storage still keeps 50. The panel now refreshes after a save.
 - Deleting a trip no longer closes a different open trip, and a deleted trip no longer comes back as a draft.
 - A dropped trip-list request keeps the last list, and Resume opens the draft as last saved,
-  never one that planning has since replaced. My Trips redraws whenever the stored draft changes.
+  never one that planning has since replaced. My Trips and the Welcome back popup redraw
+  whenever the stored draft changes, show a new name at once and keep older trips unfolded.
 - Removed `renderSavedItineraries`, a duplicate list that had no place on any page.
 - Checked in Chromium with fake sign-in, against the previous version too.
 

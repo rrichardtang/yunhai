@@ -1105,6 +1105,13 @@ function collapsedRowText(item) {
 }
 
 function buildChecklistFromState() {
+  state.bookingChecklist = checklistFromState();
+  return state.bookingChecklist;
+}
+
+// Leaves the stored checklist alone. Storing the result drops declined activities along with their
+// confirmation numbers, so only a view that edits the checklist should do that.
+function checklistFromState() {
   const activityIds = new Set((state.activities || []).map((a) => a.id));
   const existing = (Array.isArray(state.bookingChecklist) ? state.bookingChecklist : [])
     .map(normalizeChecklistItem)
@@ -1179,7 +1186,6 @@ function buildChecklistFromState() {
     }
   });
 
-  state.bookingChecklist = items;
   return items;
 }
 
@@ -1229,8 +1235,7 @@ function syncChecklistBookingRequirementToActivity(item = {}) {
   };
 }
 
-function computeTripHealthLocal() {
-  const checklist = buildChecklistFromState();
+function computeTripHealthLocal(checklist = buildChecklistFromState()) {
   const bookingRequired = checklist.filter((item) =>
     item.type === 'transportation' || item.type === 'accommodation' ||
     (item.type === 'activity' && !item.bookingNotRequired)
@@ -2030,14 +2035,20 @@ function clearItineraryColumns() {
   els.stagingArea.innerHTML = '';
 }
 
-function renderTripHealthBadge() {
-  const tripLoaded = Boolean(state.currentItineraryId || (state.activities && state.activities.length));
-  if (els.tripHealthBadge) els.tripHealthBadge.classList.toggle('hidden', !tripLoaded);
-  if (!tripLoaded) {
-    els.tripHealthPopover?.classList.add('hidden');
-    return;
-  }
-  state.tripHealth = computeTripHealthLocal();
+function isTripLoaded() {
+  return Boolean(state.currentItineraryId || state.activities.length);
+}
+
+function hideTripHealthWithoutTrip() {
+  if (isTripLoaded()) return;
+  els.tripHealthBadge?.classList.add('hidden');
+  els.tripHealthPopover?.classList.add('hidden');
+}
+
+function renderTripHealthBadge(checklist) {
+  hideTripHealthWithoutTrip();
+  if (!isTripLoaded()) return;
+  state.tripHealth = computeTripHealthLocal(checklist);
   const statusClass = String(state.tripHealth.status || '').toLowerCase().replace(/\s+/g, '-');
   if (els.tripHealthBadge) {
     els.tripHealthBadge.className = `trip-health-badge ${statusClass}`;
@@ -4129,7 +4140,7 @@ function renderActivities() {
   // #budgetTracker, so it has nothing to do with the review filter. Leaving it behind the return
   // froze the approved count and budget bar whenever a filter matched nothing.
   renderBudgetTracker();
-  renderTripHealthBadge();
+  hideTripHealthWithoutTrip();
 
   if (!filteredActivities.length) {
     els.activitiesGrid.innerHTML = '<div class="item"><strong>No activities match your filters.</strong><p>Try clearing search/filter settings.</p></div>';
@@ -8678,9 +8689,11 @@ function step1Fingerprint() {
   return JSON.stringify(step1Snapshot());
 }
 
-// My Trips lists the stored draft, so whatever changes the draft redraws the list.
+// The trip lists show the stored draft, so whatever changes the draft redraws them.
 window.addEventListener('storage', (e) => {
-  if (e.key === SNAPSHOT_KEY) renderMyTrips();
+  if (e.key !== SNAPSHOT_KEY) return;
+  renderMyTrips();
+  fetchSavedItineraries().then(renderMyTrips);
 });
 
 function clearSnapshot() {
@@ -8714,6 +8727,12 @@ function saveSnapshot() {
   };
   persist.saveJson(SNAPSHOT_KEY, payload);
   syncToServer('snapshot', payload);
+  const savedTrip = state.savedItineraries.find((item) => item.id === state.currentItineraryId);
+  if (savedTrip) {
+    savedTrip.tripName = state.tripName;
+    savedTrip.activityCount = state.activities.length;
+    savedTrip.days = state.days.length || savedTrip.days;
+  }
   renderMyTrips();
 
   if (state.currentItineraryId) {
@@ -8887,14 +8906,13 @@ function tripRowMarkup(trip) {
 
 const RECENT_TRIPS_SHOWN = 3;
 
-// Renders trip rows into listEl and wires actions. onPick fires after a trip is
-// opened/resumed; onChange fires after a deletion (so callers can re-render/close).
-function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
+function bindTripRows(listEl, trips) {
+  const olderTripsOpen = Boolean(listEl.querySelector('.older-trips')?.open);
   const drafts = trips.filter((t) => t.type === 'draft');
   const saved = trips.filter((t) => t.type === 'saved');
   const older = saved.slice(RECENT_TRIPS_SHOWN);
   listEl.innerHTML = [...drafts, ...saved.slice(0, RECENT_TRIPS_SHOWN)].map(tripRowMarkup).join('') + (older.length
-    ? `<details class="older-trips"><summary>Show ${older.length} older ${older.length === 1 ? 'trip' : 'trips'}</summary><div class="saved-itineraries-list">${older.map(tripRowMarkup).join('')}</div></details>`
+    ? `<details class="older-trips" ${olderTripsOpen ? 'open' : ''}><summary>Show ${older.length} older ${older.length === 1 ? 'trip' : 'trips'}</summary><div class="saved-itineraries-list">${older.map(tripRowMarkup).join('')}</div></details>`
     : '');
 
   const resumeBtn = listEl.querySelector('[data-resume-draft]');
@@ -8903,7 +8921,7 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
       const snapshot = getSnapshot();
       if (snapshot) hydrateFromSnapshot(snapshot);
       else renderMyTrips();
-      onPick?.();
+      closeResumeTripsPopup();
     });
   }
 
@@ -8915,14 +8933,14 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
       clearSnapshot();
       resetChatSession();
       resetToFresh();
-      onChange?.();
+      closeResumeTripsPopup();
     });
   }
 
   listEl.querySelectorAll('[data-load-trip]').forEach((btn) => {
     btn.addEventListener('click', () => {
       loadItineraryById(btn.dataset.loadTrip);
-      onPick?.();
+      closeResumeTripsPopup();
     });
   });
 
@@ -8940,7 +8958,7 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
         if (getSnapshot()?.currentItineraryId === id) clearSnapshot();
         await fetchSavedItineraries();
         renderMyTrips();
-        onChange?.();
+        closeResumeTripsPopup();
       } catch {
         showErrorBanner('Could not delete trip.');
       }
@@ -8948,17 +8966,24 @@ function bindTripRows(listEl, trips, { onPick, onChange } = {}) {
   });
 }
 
+// Draws every list of trips: the My Trips panel, and the Welcome back popup while it is open.
 function renderMyTrips() {
-  if (!els.myTripsPanel || !els.myTripsList) return;
-
   const trips = collectMyTrips();
   els.myTripsPanel.classList.toggle('hidden', !trips.length);
   bindTripRows(els.myTripsList, trips);
+
+  const popupList = document.getElementById('resumeTripsList');
+  if (popupList) bindTripRows(popupList, trips);
+  if (!trips.length) closeResumeTripsPopup();
+}
+
+function closeResumeTripsPopup() {
+  document.getElementById('resumeTripsModal')?.remove();
+  refreshOverlayInterlocks();
 }
 
 function showResumeTripsPopup() {
-  const trips = collectMyTrips();
-  if (!trips.length) return;
+  if (!collectMyTrips().length) return;
   if (document.getElementById('resumeTripsModal')) return;
 
   const modal = document.createElement('div');
@@ -8978,20 +9003,14 @@ function showResumeTripsPopup() {
     </div>`;
   document.body.appendChild(modal);
   refreshOverlayInterlocks();
+  renderMyTrips();
 
-  const close = () => {
-    modal.remove();
-    refreshOverlayInterlocks();
-  };
-
-  bindTripRows(modal.querySelector('#resumeTripsList'), trips, { onPick: close, onChange: close });
-
-  modal.querySelector('#resumeTripsClose').addEventListener('click', close);
+  modal.querySelector('#resumeTripsClose').addEventListener('click', closeResumeTripsPopup);
   modal.querySelector('#resumeTripsNew').addEventListener('click', () => {
-    close();
+    closeResumeTripsPopup();
     resetToFresh();
   });
-  modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeResumeTripsPopup(); });
 }
 
 async function maybeLoadSharedItineraryFromUrl() {
@@ -9786,7 +9805,7 @@ els.profileAiSummary?.addEventListener('blur', () => {
 els.deleteProfileBtn?.addEventListener('click', deleteActiveProfile);
 els.tripHealthBadge?.addEventListener('click', () => {
   els.tripHealthPopover?.classList.toggle('hidden');
-  renderTripHealthBadge();
+  renderTripHealthBadge(checklistFromState());
 });
 document.getElementById('checklistBtn')?.addEventListener('click', openChecklistModal);
 document.getElementById('checklistModalClose')?.addEventListener('click', closeChecklistModal);

@@ -23,6 +23,12 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 **Context:** Found by felix at `ae4c5d5`; none blocked the push. No live model has run the new refine prompt.
 **Next action:** Fix the three together; run one keyed budget optimization that swaps a venue.
 
+## [2026-12-28] Declining a booked activity erases its confirmation number
+**Status:** Pending input
+**Description:** `buildChecklistFromState` drops declined activities from the stored checklist. With a trip
+budget set this happens on the Decline click; otherwise at the next step change or checklist view.
+**Next action:** Owner to approve keeping the item, so approving the activity again restores the number.
+
 ## [2026-12-26] Editing a saved trip silently replaces an unsaved draft
 **Status:** Pending input
 **Description:** Only one draft is stored (`travelplanner_snapshot`), so opening a saved trip and saving any
