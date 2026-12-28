@@ -2348,6 +2348,7 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - Finalize starts from the schedule and writes back only edited rows, so it no longer undoes a resize or move, shortens
   a late booking or accepts an impossible end. A booking on a day shared by two cities stays in its city and locked.
 - Evening activities can end after midnight (`minutesBetween`, `clockTime` in `shared/timeHelpers.js`).
+- Opening a trip from an older version puts a booking back in its own city on a shared day and keeps its longer time.
 - Trip Health uses the scheduled length. Dragging a booking off the board clears its date.
-- 14 browser tests (`browser/activityTimes.test.js`); 13 fail on the version before. Lint rule L13.
+- 18 browser tests (`browser/activityTimes.test.js`); 17 fail on the version before. Lint rule L13.
 - `scripts/prePushReview.js`: recording works when `FORCE_COLOR` is set.

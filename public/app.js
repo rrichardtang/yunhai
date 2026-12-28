@@ -1098,15 +1098,15 @@ function buildChecklistFromState() {
 // Leaves the stored checklist alone. Storing the result drops declined activities along with their
 // confirmation numbers, so only a view that edits the checklist should do that.
 function checklistFromState() {
-  const activityById = new Map((state.activities || []).map((a) => [a.id, a]));
+  const activityIds = new Set((state.activities || []).map((a) => a.id));
   const existing = (Array.isArray(state.bookingChecklist) ? state.bookingChecklist : [])
     .map(normalizeChecklistItem)
     .filter((item) => {
       if (item.type !== 'activity' || !item.activityId) return true;
-      if (!activityById.has(item.activityId)) return false;
+      if (!activityIds.has(item.activityId)) return false;
       return state.reviewed[item.activityId]?.approved !== false;
     })
-    .map((item) => (item.activityId ? { ...item, ...scheduledFields(activityById.get(item.activityId)) } : item));
+    .map(withScheduledTimes);
 
   // Key by type + primary location + primary date to avoid duplicates
   const keyOf = (item) => {
@@ -1994,7 +1994,7 @@ function bindScheduleInputs(itemEl, activityId) {
   const inputs = SCHEDULE_FIELDS.map((name) => itemEl.querySelector(`[data-cl="${name}"]`));
   const [dateInput, startInput, endInput] = inputs;
   const edited = (input) => Boolean(input.value) && input.value !== input.defaultValue;
-  const dayTyped = () => state.days.find((d) => d.date === dateInput.value && cityMatches(d.city, activity.city));
+  const dayTyped = () => ownDayOn(activity, dateInput.value);
   const current = () => ({
     placement: { dayId: null, time: null, ...state.placements[activityId] },
     minutes: scheduledMinutes(activity),
@@ -5363,6 +5363,32 @@ function scheduledFields(activity) {
   return { activityDate: day.date, activityTime, activityEndTime: clockTime(endMinutes), dateTime: `${day.date}T${activityTime}` };
 }
 
+function withScheduledTimes(item) {
+  const activity = item.activityId && state.activities.find((a) => a.id === item.activityId);
+  return activity ? { ...item, ...scheduledFields(activity) } : item;
+}
+
+const ownDayOn = (activity, date) => state.days.find((d) => d.date === date && cityMatches(d.city, activity.city));
+
+// Trips saved before 2026-12-28 can hold a booking on another city's day with the same date, or its real end only
+// on the checklist. That end may also be left over from before a resize, so a booking keeps the longer time.
+function repairOlderSchedule() {
+  for (const activity of state.activities) {
+    const placement = state.placements[activity.id];
+    const day = state.days.find((d) => d.id === placement?.dayId);
+    if (!day) continue;
+    if (!cityMatches(day.city, activity.city)) placement.dayId = ownDayOn(activity, day.date)?.id || day.id;
+
+    const booking = state.bookingChecklist.find((item) => item.activityId === activity.id && item.verified);
+    const { activityDate, activityTime } = scheduledFields(activity);
+    const sameSlot = booking?.activityDate === activityDate && booking.activityTime === activityTime;
+    const bookedMinutes = sameSlot && booking.activityEndTime > activityTime ? minutesBetween(activityTime, booking.activityEndTime) : 0;
+    if (bookedMinutes > scheduledMinutes(activity)) {
+      scheduleActivity(activity, { dayId: placement.dayId, time: activityTime }, bookedMinutes);
+    }
+  }
+}
+
 function setDuration(activity, minutes) {
   activity.duration_hours = minutes / 60;
   if (activity.timing) activity.timing.duration_minutes = minutes;
@@ -6303,11 +6329,12 @@ function openFinalizeModal() {
       showErrorBanner(END_BEFORE_START);
       return;
     }
-    // Persist inline time edits back to state
-    for (const { activity, time, minutes, sourceKind } of checked.filter((e) => e.edited)) {
+    // Rows as the schedule already has them are left alone.
+    const unsaved = checked.filter((e) => e.edited || !state.placements[e.activity.id]?.dayId);
+    for (const { activity, date, time, minutes, sourceKind } of unsaved) {
       if (sourceKind === 'fixed') activity.timing.fixed.time = time;
       state.activities = state.activities.map((a) => (a.id === activity.id ? activity : a));
-      scheduleActivity(activity, { dayId: state.placements[activity.id]?.dayId ?? null, time }, minutes);
+      scheduleActivity(activity, { dayId: activeDays.find((d) => d.date === date)?.id ?? null, time }, minutes);
     }
     saveSnapshot();
     refreshTripHealth();
@@ -7881,6 +7908,7 @@ function hydrateLoadedItinerary(itinerary) {
   state.placements = itinerary.placements || {};
   state.arrangedSignatures = itinerary.arrangedSignatures || {};
   state.commutes = normalizeCommuteStateMap(itinerary.commutes || {});
+  repairOlderSchedule();
   state.schedulingPrefs = itinerary.schedulingPrefs
     ? saveSchedulingPrefs(itinerary.schedulingPrefs)
     : loadSchedulingPrefs();
@@ -8135,6 +8163,7 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
 
 async function generateItinerary() {
   syncTripMetaFromInputs();
+  state.bookingChecklist = state.bookingChecklist.map(withScheduledTimes);
   const approved = state.activities.filter((a) => state.reviewed[a.id]?.approved);
   const arranged = approved.map((a) => ({
     ...a,
@@ -8738,6 +8767,7 @@ function clearSnapshot() {
 
 function saveSnapshot() {
   syncTripMetaFromInputs();
+  state.bookingChecklist = state.bookingChecklist.map(withScheduledTimes);
 
   const payload = {
     cities: state.cities,
@@ -8861,6 +8891,7 @@ function hydrateFromSnapshot(snapshot) {
     : [];
   state.bookingChecklistNotificationPrefs = snapshot.bookingChecklistNotificationPrefs || {};
   state.bookingChecklistIssueMeta = snapshot.bookingChecklistIssueMeta || {};
+  repairOlderSchedule();
 
   els.tripName.value = state.tripName;
   if (els.tripBudget) els.tripBudget.value = state.tripBudget ?? '';

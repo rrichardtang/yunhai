@@ -107,6 +107,7 @@ Use the placed start and end before any default duration. Minutes are whole. Che
 and a server in another timezone. Try a blank time, an end past midnight and a shared travel day. Saving
 without an edit changes nothing. When a time is held in two places, edit each one, then look at the other.
 An activity's day, start and length live in `state.placements` and its duration; the checklist's copy is derived.
+When a stored field changes meaning, open a trip saved by the version on the remote and check nothing the user typed is lost.
 *Past:* the final step ignored the scheduled end; end times came out as fractional minutes; Finalize
 read the checklist's old copy and undid a resize or move of a booked activity.
 

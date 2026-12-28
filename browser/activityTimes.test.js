@@ -118,17 +118,23 @@ test('an end edited in Finalize sets the length, and an impossible one is refuse
   assert.equal(sentLocks.A.duration_minutes, 150);
 });
 
-test('on a day shared by two cities, a booking stays in its city and stays locked', async () => {
-  const rome = (id) => ({ id, name: `Activity ${id}`, city: 'Rome', type: 'tour', timing: { duration_minutes: 60 }, booking: { type: 'required', links: [] } });
-  const paris = parisTrip({}, booking('A'));
-  await openAt('Arrange', {
+const romeActivity = (id) => ({ id, name: `Activity ${id}`, city: 'Rome', type: 'tour', timing: { duration_minutes: 60 }, booking: { type: 'required', links: [] } });
+
+// Paris 1 to 4 May, Rome 4 to 6 May: A is on the shared day and B on the next.
+function sharedDayTrip(dayOfA, overrides) {
+  const paris = parisTrip({}, overrides);
+  return {
     ...paris,
     cities: [...paris.cities, { name: 'Rome', startDate: '2027-05-04', endDate: '2027-05-06', latitude: 41.9, longitude: 12.5 }],
     days: [...paris.days, ...['2027-05-04', '2027-05-05', '2027-05-06'].map((date) => ({ id: `Rome-${date}`, city: 'Rome', date }))],
-    activities: [rome('A'), rome('B')],
+    activities: [romeActivity('A'), romeActivity('B')],
     reviewed: { A: { approved: true }, B: { approved: true } },
-    placements: { A: { dayId: 'Rome-2027-05-04', time: '15:00' }, B: { dayId: 'Rome-2027-05-05', time: '10:00' } }
-  });
+    placements: { A: { dayId: dayOfA, time: '15:00' }, B: { dayId: 'Rome-2027-05-05', time: '10:00' } }
+  };
+}
+
+test('on a day shared by two cities, a booking stays in its city and stays locked', async () => {
+  await openAt('Arrange', sharedDayTrip('Rome-2027-05-04', booking('A')));
   await page.locator('[data-city-tab="Rome"]').click();
   await openRow('A');
   await edit('A', 'referenceNum', 'REF-2');
@@ -141,6 +147,57 @@ test('on a day shared by two cities, a booking stays in its city and stays locke
   await confirmFinalize();
   await shows('A', 0, '4:00 PM – 5:00 PM');
   assert.equal(sentLocks.A.date, '2027-05-04');
+});
+
+test('a booking an older version moved to the other city on a shared day comes back, locked', async () => {
+  await openAt('Arrange', sharedDayTrip('Paris-2027-05-04', booking('A')));
+  await page.locator('[data-city-tab="Rome"]').click();
+  await shows('A', 0, '3:00 PM – 4:00 PM');
+  await openFinalize();
+  await confirmFinalize();
+  assert.equal(sentLocks.A.date, '2027-05-04');
+});
+
+test('opening a trip from an older version keeps the longer time of a booking', async () => {
+  for (const [typedEnd, minutes, shown] of [['13:30', 60, '10:00 AM – 1:30 PM'], ['11:00', 120, '10:00 AM – 12:00 PM']]) {
+    const trip = parisTrip({ A: { time: '10:00', endTime: null } }, booking('A', { activityDate: '2027-05-02', activityTime: '10:00', activityEndTime: typedEnd }));
+    trip.activities[0].timing.duration_minutes = minutes;
+    await openAt('Arrange', trip);
+    await shows('A', 1, shown);
+    await page.close();
+    planner.clearTrips();
+  }
+});
+
+test('a booking shortened on Arrange is still short after saving and reopening', async () => {
+  const trip = parisTrip({ A: { time: '10:00' } }, booking('A', { activityDate: '2027-05-02', activityTime: '10:00', activityEndTime: '12:00' }));
+  await openAt('Arrange', trip);
+  await drag(page, card('A'), ({ width, height }) => ({ x: width / 2, y: height - 3 }), ({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 - 3 }));
+  await shows('A', 1, '10:00 AM – 11:00 AM');
+  const saved = page.waitForResponse((response) => response.request().method() === 'PUT');
+  await page.locator('#step3 .save-progress-btn').click();
+  await saved;
+  await page.close();
+  page = await planner.openPlanner(context);
+  await openTrip(page, 'Paris');
+  await goTo(page, 'Arrange');
+  await shows('A', 1, '10:00 AM – 11:00 AM');
+});
+
+test('a booking first placed in Finalize stays there when arranging fails', async () => {
+  await openAt('Arrange', parisTrip({ A: { dayId: null, time: null }, B: { time: '14:00' } }, booking('A')));
+  const arrange = planner.stubs['/api/arrange'];
+  planner.stubs['/api/arrange'] = (_req, res) => res.status(500).json({});
+  try {
+    await openFinalize();
+    await finalizeRow('A').locator('[data-finalize-check]').click();
+    await finalizeRow('A').locator('[data-finalize-time="start"]').fill('11:00');
+    await finalizeRow('A').locator('[data-finalize-time="end"]').fill('12:30');
+    await confirmFinalize();
+    await shows('A', 0, '11:00 AM – 12:30 PM');
+  } finally {
+    planner.stubs['/api/arrange'] = arrange;
+  }
 });
 
 test('checklist: a new start keeps the length, a new end sets it, and Arrange follows', async () => {
