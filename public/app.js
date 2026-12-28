@@ -5370,21 +5370,27 @@ function withScheduledTimes(item) {
 
 const ownDayOn = (activity, date) => state.days.find((d) => d.date === date && cityMatches(d.city, activity.city));
 
-// Trips saved before 2026-12-28 can hold a booking on another city's day with the same date, or its real end only
-// on the checklist. That end may also be left over from before a resize, so a booking keeps the longer time.
+// Trips saved before 2026-12-28 can hold an activity on another city's day with the same date, or the end the user
+// typed only on the checklist. That end may also be left over from before a resize, so the longer time wins.
 function repairOlderSchedule() {
   for (const activity of state.activities) {
     const placement = state.placements[activity.id];
-    const day = state.days.find((d) => d.id === placement?.dayId);
-    if (!day) continue;
-    if (!cityMatches(day.city, activity.city)) placement.dayId = ownDayOn(activity, day.date)?.id || day.id;
+    if (!placement) continue;
+    const day = state.days.find((d) => d.id === placement.dayId);
+    if (day && !cityMatches(day.city, activity.city)) placement.dayId = ownDayOn(activity, day.date)?.id || day.id;
 
-    const booking = state.bookingChecklist.find((item) => item.activityId === activity.id && item.verified);
+    const item = state.bookingChecklist.find((x) => x.activityId === activity.id);
     const { activityDate, activityTime } = scheduledFields(activity);
-    const sameSlot = booking?.activityDate === activityDate && booking.activityTime === activityTime;
-    const bookedMinutes = sameSlot && booking.activityEndTime > activityTime ? minutesBetween(activityTime, booking.activityEndTime) : 0;
-    if (bookedMinutes > scheduledMinutes(activity)) {
-      scheduleActivity(activity, { dayId: placement.dayId, time: activityTime }, bookedMinutes);
+    const start = activityTime || placement.time;
+    const sameSlot = day
+      ? item?.activityDate === activityDate && item.activityTime === start
+      : !item?.activityTime || item.activityTime === start;
+    if (!item || !sameSlot) continue;
+    const typedMinutes = minutesBetween(start, item.activityEndTime);
+    // An end from 06:00 on is not a late night but left over from an earlier start.
+    const plausible = item.activityEndTime > start || item.activityEndTime < '06:00';
+    if (plausible && typedMinutes > scheduledMinutes(activity)) {
+      scheduleActivity(activity, { dayId: placement.dayId, time: start }, typedMinutes);
     }
   }
 }
@@ -6330,7 +6336,7 @@ function openFinalizeModal() {
       return;
     }
     // Rows as the schedule already has them are left alone.
-    const unsaved = checked.filter((e) => e.edited || !state.placements[e.activity.id]?.dayId);
+    const unsaved = checked.filter((e) => e.edited || !activeDays.some((d) => d.id === state.placements[e.activity.id]?.dayId));
     for (const { activity, date, time, minutes, sourceKind } of unsaved) {
       if (sourceKind === 'fixed') activity.timing.fixed.time = time;
       state.activities = state.activities.map((a) => (a.id === activity.id ? activity : a));

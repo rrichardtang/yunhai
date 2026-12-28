@@ -158,15 +158,28 @@ test('a booking an older version moved to the other city on a shared day comes b
   assert.equal(sentLocks.A.date, '2027-05-04');
 });
 
-test('opening a trip from an older version keeps the longer time of a booking', async () => {
-  for (const [typedEnd, minutes, shown] of [['13:30', 60, '10:00 AM – 1:30 PM'], ['11:00', 120, '10:00 AM – 12:00 PM']]) {
-    const trip = parisTrip({ A: { time: '10:00', endTime: null } }, booking('A', { activityDate: '2027-05-02', activityTime: '10:00', activityEndTime: typedEnd }));
+test('opening a trip from an older version keeps the longer time of an activity', async () => {
+  for (const { start, typedEnd, minutes = 60, verified = true, shown } of [
+    { start: '10:00', typedEnd: '13:30', shown: '10:00 AM – 1:30 PM' },
+    { start: '10:00', typedEnd: '13:30', verified: false, shown: '10:00 AM – 1:30 PM' },
+    { start: '10:00', typedEnd: '11:00', minutes: 120, shown: '10:00 AM – 12:00 PM' },
+    { start: '22:00', typedEnd: '01:00', shown: '10:00 PM – 1:00 AM' },
+    { start: '23:00', typedEnd: '11:00', shown: '11:00 PM – 12:00 AM' } // moved from 10:00, so the end is a leftover
+  ]) {
+    const trip = parisTrip({ A: { time: start, endTime: null } }, booking('A', { verified, activityDate: '2027-05-02', activityTime: start, activityEndTime: typedEnd }));
     trip.activities[0].timing.duration_minutes = minutes;
     await openAt('Arrange', trip);
     await shows('A', 1, shown);
     await page.close();
     planner.clearTrips();
   }
+});
+
+test('times typed in an older version for an unscheduled activity appear once it has a date', async () => {
+  await openAt('Arrange', parisTrip({ A: { dayId: null, time: '16:00' } }, booking('A', { activityTime: '16:00', activityEndTime: '18:30' })));
+  await openRow('A');
+  await edit('A', 'activityDate', '2027-05-03');
+  assert.deepEqual(await formTimes('A'), ['2027-05-03', '16:00', '18:30']);
 });
 
 test('a booking shortened on Arrange is still short after saving and reopening', async () => {
@@ -184,21 +197,23 @@ test('a booking shortened on Arrange is still short after saving and reopening',
   await shows('A', 1, '10:00 AM – 11:00 AM');
 });
 
-test('a booking first placed in Finalize stays there when arranging fails', async () => {
-  await openAt('Arrange', parisTrip({ A: { dayId: null, time: null }, B: { time: '14:00' } }, booking('A')));
-  const arrange = planner.stubs['/api/arrange'];
-  planner.stubs['/api/arrange'] = (_req, res) => res.status(500).json({});
-  try {
-    await openFinalize();
-    await finalizeRow('A').locator('[data-finalize-check]').click();
-    await finalizeRow('A').locator('[data-finalize-time="start"]').fill('11:00');
-    await finalizeRow('A').locator('[data-finalize-time="end"]').fill('12:30');
-    await confirmFinalize();
-    await shows('A', 0, '11:00 AM – 12:30 PM');
-  } finally {
-    planner.stubs['/api/arrange'] = arrange;
-  }
-});
+const LOST_DAYS = [['on no day', { dayId: null, time: null }], ['on a day no longer in the trip', { dayId: 'Paris-2027-04-30', time: '11:00' }]];
+for (const [where, slot] of LOST_DAYS) {
+  test(`a booking ${where}, placed in Finalize, stays there when arranging fails`, async () => {
+    await openAt('Arrange', parisTrip({ A: slot, B: { time: '14:00' } }, booking('A')));
+    const arrange = planner.stubs['/api/arrange'];
+    planner.stubs['/api/arrange'] = (_req, res) => res.status(500).json({});
+    try {
+      await openFinalize();
+      await finalizeRow('A').locator('[data-finalize-check]').click();
+      const start = await finalizeRow('A').locator('[data-finalize-time="start"]').inputValue();
+      await confirmFinalize();
+      await shows('A', 0, start === '11:00' ? '11:00 AM – 12:00 PM' : '10:00 AM – 11:00 AM');
+    } finally {
+      planner.stubs['/api/arrange'] = arrange;
+    }
+  });
+}
 
 test('checklist: a new start keeps the length, a new end sets it, and Arrange follows', async () => {
   await openAt('Arrange', parisTrip({ A: { time: '10:00', endTime: '11:00' }, B: { time: '14:00' } }));

@@ -1324,4 +1324,5 @@ midnight, and guessing which field changed lost typed values.
 **Alternatives rejected:** `d7b5e8d`, which resubmitted all three fields on every edit; saving only on leaving a field,
 which loses an edit when the page closes first.
 **Tradeoffs:** An end earlier than the start counts as after midnight only from 18:00 and for up to 12 hours. Older
-trips cannot show whether a longer checklist time was typed or left over, so a booking keeps the longer of the two.
+trips cannot show whether a longer checklist time was typed or left over, so an activity keeps the longer of the two.
+A date outside the trip, which older versions let users type for an unscheduled activity, is not kept.
