@@ -35,13 +35,27 @@
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
   }
 
+  function clockTime(minutes) {
+    return timeFromMinutes(minutes % (24 * 60));
+  }
+
+  // Length of an activity from two clock times. An evening start may end after midnight, up to 12 hours on.
+  // Null when a time is missing or the end cannot follow the start.
+  function minutesBetween(start, end) {
+    if (!start || !end) return null;
+    const minutes = minutesFromTime(end) - minutesFromTime(start);
+    if (minutes > 0) return minutes;
+    const overnight = minutes + (24 * 60);
+    return minutesFromTime(start) >= 18 * 60 && overnight <= 12 * 60 ? overnight : null;
+  }
+
   function extractTimeFromDateTime(value = '') {
     const text = String(value || '');
     const match = text.match(/T(\d{2}:\d{2})/);
     return match ? match[1] : '';
   }
 
-  const api = { parseClockTime, parseTimeTo24, minutesFromTime, timeFromMinutes, extractTimeFromDateTime };
+  const api = { parseClockTime, parseTimeTo24, minutesFromTime, timeFromMinutes, clockTime, minutesBetween, extractTimeFromDateTime };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root) Object.assign(root, api);

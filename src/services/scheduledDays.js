@@ -1,10 +1,8 @@
-const { minutesFromTime, parseTimeTo24 } = require('../../shared/timeHelpers');
+const { minutesBetween, minutesFromTime, parseTimeTo24 } = require('../../shared/timeHelpers');
 
 function scheduledHours(activity, placement) {
-  if (placement.time && placement.endTime) {
-    const minutes = minutesFromTime(placement.endTime) - minutesFromTime(placement.time);
-    if (minutes > 0) return minutes / 60;
-  }
+  const minutes = minutesBetween(placement.time, placement.endTime);
+  if (minutes) return minutes / 60;
   return activity.timing?.duration_minutes ? activity.timing.duration_minutes / 60 : activity.duration_hours;
 }
 

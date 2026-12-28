@@ -1315,3 +1315,12 @@ A proxy with a short read timeout could cut off a request that waits long.
 **Alternatives rejected:** Running them in the push hook: a hook that times out lets the push through.
 `@playwright/test`: a second runner and config for 15 tests.
 **Tradeoffs:** The Playwright version must match the browser installed in cloud sessions.
+
+## [2026-12-28] The schedule owns activity times, as a start plus a length
+**Decision:** `state.placements` and the activity's duration are the only source. A checklist edit is worked out from
+the values before the field was entered, on every keystroke, and settled on leaving it.
+**Reasoning:** Copies drifted apart, and whichever was read last won. Clock times alone cannot carry an end past
+midnight, and guessing which field changed lost typed values.
+**Alternatives rejected:** `d7b5e8d`, which resubmitted all three fields on every edit; saving only on leaving a field,
+which loses an edit when the page closes first.
+**Tradeoffs:** An end earlier than the start counts as after midnight only from 18:00 and for up to 12 hours.

@@ -2340,3 +2340,14 @@ follows it, that Places hours never reach it, and that a named venue still gets 
   in about 20 seconds. 11 of them fail on the version before the fixes (`692691f`).
 - `scripts/prePushReview.js`: a review is recorded only if they pass, and `browser/` and `package.json` must be committed.
 - Added `playwright` 1.63.0 as a development dependency.
+
+## [2026-12-28] Activity times come from the schedule everywhere
+- `public/app.js`: the checklist's day, start and end are derived from the schedule. Typing there moves the activity,
+  redraws Arrange or Finalize at once, keeps the length on a new start and sets it on a new end. Impossible times and
+  dates outside the activity's city are refused with a message and put back.
+- Finalize starts from the schedule and writes back only edited rows, so it no longer undoes a resize or move, shortens
+  a late booking or accepts an impossible end. A booking on a day shared by two cities stays in its city and locked.
+- Evening activities can end after midnight (`minutesBetween`, `clockTime` in `shared/timeHelpers.js`).
+- Trip Health uses the scheduled length. Dragging a booking off the board clears its date.
+- 14 browser tests (`browser/activityTimes.test.js`); 13 fail on the version before. Lint rule L13.
+- `scripts/prePushReview.js`: recording works when `FORCE_COLOR` is set.

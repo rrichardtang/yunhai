@@ -29,19 +29,6 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 budget set this happens on the Decline click; otherwise at the next step change or checklist view.
 **Next action:** Owner to approve keeping the item, so approving the activity again restores the number.
 
-## [2026-12-28] The checklist and the schedule disagree about a booked activity's times
-**Status:** Planned, next
-**Description:** All older than this push. (1) Finalize reads the checklist's copy, so it undoes a resize or move
-of a booked activity once anything was typed in its row. (2) On a day shared by two cities, editing the row moves
-the activity to the first city (`syncChecklistDateTimeToPlacement` looks the day up by date alone). (3) Arrange is
-not redrawn when the checklist closes. (4) Dragging it off the board leaves its old date on the checklist.
-(5) Finalize accepts an end before the start. (6) Clearing a start in the checklist saves 09:00. (7) An end edited in
-Finalize or the checklist does not change the activity's length, so Trip Health can miss a clash.
-**Context:** A first attempt, `d7b5e8d`, was reverted: it capped ends past midnight at 23:59, which Finalize saved as
-a shorter activity, unlocked bookings after (2), read blank times as 09:00 and dropped typed ends.
-**Next action:** Redo it with the schedule as the only source, storing start plus minutes, and reacting only to the
-field that was edited. Test late-night ends, shared travel days, blank fields and every typing order.
-
 ## [2026-12-28] Opening a trip keeps some of the last one
 **Status:** Planned, next
 **Description:** Review filters, scheduling preferences, the unplaced list and locks survive opening another trip;

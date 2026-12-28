@@ -92,7 +92,7 @@ function pushRange() {
 
 function browserTestProblems() {
   const { status, stdout, stderr } = spawnSync('npm', ['run', '-s', 'test:browser'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
-  const ranAndPassed = status === 0 && /^ℹ pass [1-9]/m.test(stdout);
+  const ranAndPassed = status === 0 && /ℹ pass [1-9]/.test(stdout);
   return ranAndPassed ? [] : [`browser tests failed, or none ran:\n${stdout}${stderr}`];
 }
 

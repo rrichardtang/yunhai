@@ -27,6 +27,7 @@ Checked on every Edit/Write, in `npm test`, and across the repo before every pus
 | L10 | An activity field not classified in `services/changeVenue.js` | The old venue's photo, Maps link and tips stayed after a swap |
 | L11 | A page-wide mouse, pointer or touch listener that can never be removed | One ended every card resize before the resize could save |
 | L12 | Opening a trip and falling back to the previous trip's value | A trip saved without cities would have shown the last trip's |
+| L13 | Subtracting or comparing clock times to get a length | A late-night booking lost its last hour; a blank end counted as 09:00 |
 
 ## Judgement (felix answers each one)
 
@@ -105,7 +106,9 @@ then missed.
 Use the placed start and end before any default duration. Minutes are whole. Check daylight saving,
 and a server in another timezone. Try a blank time, an end past midnight and a shared travel day. Saving
 without an edit changes nothing. When a time is held in two places, edit each one, then look at the other.
-*Past:* the final step ignored the scheduled end; end times came out as fractional minutes.
+An activity's day, start and length live in `state.placements` and its duration; the checklist's copy is derived.
+*Past:* the final step ignored the scheduled end; end times came out as fractional minutes; Finalize
+read the checklist's old copy and undid a resize or move of a booked activity.
 
 ### C9 Opening one record leaves nothing of the last
 Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`, and for

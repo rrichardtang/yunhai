@@ -24,9 +24,10 @@ Production planning is one `gpt-5.6` call per city with `SYSTEM_PROMPT_GPT_LEAN`
 - `STEP_SLUGS` is duplicated in `src/server.js` and `public/app.js`.
 - `public/app.js` stays a monolith; pure logic may leave. `innerHTML` goes through `esc()`.
 - Two cities (or hotels) sharing a travel day is normal, never a conflict.
+- The schedule owns activity times; the checklist and Finalize write only fields the user edited.
 - Identity always comes from `getAuthedUserId(req)`.
 - Flat-file stores go through `services/jsonStore.js`; async routes through `asyncHandler`.
-- Pushes need lint rules L1-L12 clean and felix's answers for the exact commit (`scripts/prePushReview.js`). Bugs older than the push do not block it.
+- Pushes need lint rules L1-L13 clean and felix's answers for the exact commit (`scripts/prePushReview.js`). Bugs older than the push do not block it.
 - A new activity field must be classified in `services/changeVenue.js`.
 - Deploys via `deployment/promotion.sh` only.
 

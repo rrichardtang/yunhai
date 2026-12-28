@@ -64,6 +64,11 @@ const RULES = [
     id: 'L11', files: APP_CODE,
     pattern: /\b(document|window)\.addEventListener\(\s*['"](mouse|pointer|touch)\w+['"],\s*(async\s*)?(\(|function\b|\w+\s*=>)/,
     fix: 'Nothing can remove this listener, so it runs during every later drag. Name it, add it when the gesture starts and remove it when it ends.'
+  },
+  {
+    id: 'L13', files: APP_CODE, except: /^shared\/timeHelpers\.js$/,
+    pattern: /minutesFromTime\([^()]*end[^()]*\)\s*[-<>]=?\s*minutesFromTime\(/i,
+    fix: 'Wrong for an end past midnight, and a blank time reads as 09:00. Use minutesBetween (shared/timeHelpers.js).'
   }
 ];
 

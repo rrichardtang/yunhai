@@ -77,6 +77,10 @@ const PAST_BUGS = {
   L11: {
     bugs: ["document.addEventListener('mouseup', () => {", "window.addEventListener('pointermove', (e) => {"],
     fine: ["document.addEventListener('mouseup', up);", "card.addEventListener('mousedown', (e) => {", "document.addEventListener('click', () => {"]
+  },
+  L13: {
+    bugs: ['const m = minutesFromTime(e.endTime) - minutesFromTime(e.time);', 'if (minutesFromTime(item.activityEndTime) > minutesFromTime(time)) {'],
+    fine: ['const m = minutesBetween(e.time, e.endTime);', 'minutesFromTime(a.time) - minutesFromTime(b.time)']
   }
 };
 

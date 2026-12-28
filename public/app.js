@@ -1055,20 +1055,6 @@ function groupChecklist(items = []) {
 
 // formatChecklistDate provided by /js/bookingChecklist.js
 
-function checklistActivityEndTime(item) {
-  if (!item.activityTime || !item.activityId) return '';
-  if (item.activityEndTime) return parseTimeTo24(item.activityEndTime);
-  const activity = (state.activities || []).find((a) => a.id === item.activityId);
-  if (!activity) return '';
-  const durationMins = Math.max(30, actDurationHours(activity) * 60);
-  const [h, m] = item.activityTime.split(':').map(Number);
-  if (!Number.isFinite(h)) return '';
-  const totalMins = h * 60 + (m || 0) + durationMins;
-  const eh = Math.floor(totalMins / 60) % 24;
-  const em = totalMins % 60;
-  return `${String(eh).padStart(2, '0')}:${String(em).padStart(2, '0')}`;
-}
-
 function truncateLocation(loc, max = 28) {
   const s = String(loc || '');
   if (s.length <= max) return s;
@@ -1101,7 +1087,7 @@ function collapsedRowText(item) {
     return [city, dates].filter(Boolean).join(' • ');
   }
   // activity
-  return formatChecklistDate(item.activityDate, item.activityTime, checklistActivityEndTime(item)) || '';
+  return formatChecklistDate(item.activityDate, item.activityTime, item.activityEndTime) || '';
 }
 
 function buildChecklistFromState() {
@@ -1112,14 +1098,15 @@ function buildChecklistFromState() {
 // Leaves the stored checklist alone. Storing the result drops declined activities along with their
 // confirmation numbers, so only a view that edits the checklist should do that.
 function checklistFromState() {
-  const activityIds = new Set((state.activities || []).map((a) => a.id));
+  const activityById = new Map((state.activities || []).map((a) => [a.id, a]));
   const existing = (Array.isArray(state.bookingChecklist) ? state.bookingChecklist : [])
     .map(normalizeChecklistItem)
     .filter((item) => {
       if (item.type !== 'activity' || !item.activityId) return true;
-      if (!activityIds.has(item.activityId)) return false;
+      if (!activityById.has(item.activityId)) return false;
       return state.reviewed[item.activityId]?.approved !== false;
-    });
+    })
+    .map((item) => (item.activityId ? { ...item, ...scheduledFields(activityById.get(item.activityId)) } : item));
 
   // Key by type + primary location + primary date to avoid duplicates
   const keyOf = (item) => {
@@ -1134,9 +1121,7 @@ function checklistFromState() {
   // All approved activities
   (state.activities || []).forEach((a) => {
     if (!state.reviewed[a.id]?.approved) return;
-    const placement = state.placements[a.id];
-    const day = placement ? state.days.find((d) => d.id === placement.dayId) : null;
-    const time = day ? parseTimeTo24(placement.time || actPreferredTime(a) || typeToTime(a.type)) : '';
+    const day = state.days.find((d) => d.id === state.placements[a.id]?.dayId);
     const notes = String(state.reviewed[a.id]?.notes || '').trim();
     const representativeCost = (() => {
       const perPerson = representativeCostUsd(a);
@@ -1152,8 +1137,7 @@ function checklistFromState() {
       bookingNotRequired: Boolean(state.reviewed[a.id]?.bookingNotRequired),
       name: a.name || '',
       activityLocation: day ? (day.city || '') : (a.city || ''),
-      activityDate: day ? (day.date || '') : '',
-      activityTime: time || '',
+      ...scheduledFields(a),
       budgetUsd: activityEstimatedCost,
       budgetUsdAuto: activityEstimatedCost,
       notes
@@ -1173,8 +1157,6 @@ function checklistFromState() {
         bookingNotRequired: items[idx].bookingNotRequired ?? Boolean(state.reviewed[a.id]?.bookingNotRequired),
         name: item.name,
         activityLocation: items[idx].activityLocation || item.activityLocation,
-        activityDate: item.activityDate,
-        activityTime: item.activityTime,
         budgetUsd: userOverrode ? items[idx].budgetUsd : activityEstimatedCost,
         budgetUsdAuto: activityEstimatedCost,
         notes
@@ -1206,22 +1188,6 @@ function syncChecklistNotesToActivity(item = {}) {
   state.reviewed[activityId] = {
     ...(state.reviewed[activityId] || {}),
     notes: String(item.notes || '').trim()
-  };
-}
-
-function syncChecklistDateTimeToPlacement(item = {}) {
-  if (item.type !== 'activity' || !item.activityId) return;
-  const activityId = String(item.activityId).trim();
-  if (!activityId) return;
-  const existing = state.placements[activityId] || { dayId: null, time: null };
-  const desiredDate = String(item.activityDate || '').slice(0, 10);
-  const desiredTime = parseTimeTo24(item.activityTime || '');
-  const matchingDay = desiredDate ? (state.days || []).find((d) => d.date === desiredDate) : null;
-  const nextTime = desiredTime || existing.time || null;
-  state.placements[activityId] = {
-    dayId: matchingDay ? matchingDay.id : existing.dayId,
-    time: nextTime,
-    endTime: nextTime === existing.time ? (existing.endTime ?? null) : null
   };
 }
 
@@ -1272,8 +1238,9 @@ function computeTripHealthLocal(checklist = buildChecklistFromState()) {
     if (!item.activityDate || !item.activityTime) return null;
     const startMin = toAbsMin(item.activityDate, item.activityTime);
     if (!Number.isFinite(startMin)) return null;
-    const dur = actDurationHours(state.activities.find((a) => a.id === item.activityId)) * 60;
-    return [{ startMin, endMin: startMin + dur }];
+    const activity = state.activities.find((a) => a.id === item.activityId);
+    const minutes = activity ? scheduledMinutes(activity) : minutesBetween(item.activityTime, item.activityEndTime) || 60;
+    return [{ startMin, endMin: startMin + minutes }];
   }
 
   function getItemDateRange(item) {
@@ -1494,7 +1461,7 @@ function renderChecklistItemExpanded(item) {
           <input type="date" data-cl="activityDate" value="${esc(item.activityDate)}" />
           <input type="time" data-cl="activityTime" value="${esc(item.activityTime)}" />
           <span class="finalize-time-sep">–</span>
-          <input type="time" data-cl="activityEndTime" value="${esc(item.activityEndTime || checklistActivityEndTime(item))}" />
+          <input type="time" data-cl="activityEndTime" value="${esc(item.activityEndTime)}" />
         </div>
       </label>
     `;
@@ -1897,7 +1864,10 @@ function bindChecklistEvents(el) {
   // Live sync from expanded form inputs
   el.querySelectorAll('[data-cl-item]').forEach((itemEl) => {
     const id = itemEl.dataset.clItem;
+    const activityId = state.bookingChecklist.find((x) => x.id === id)?.activityId;
+    if (activityId && itemEl.querySelector('[data-cl="activityTime"]')) bindScheduleInputs(itemEl, activityId);
     itemEl.querySelectorAll('[data-cl]').forEach((input) => {
+      if (activityId && SCHEDULE_FIELDS.includes(input.dataset.cl)) return;
       const ev = input.tagName === 'TEXTAREA' || input.type === 'text' || input.type === 'search' ? 'input' : 'change';
       input.addEventListener(ev, () => syncItemFromExpanded(el, id));
     });
@@ -1991,9 +1961,7 @@ function syncItemFromExpanded(el, id) {
     }
   } else {
     item.activityLocation = get('[data-cl="activityLocation"]');
-    item.activityDate = get('[data-cl="activityDate"]');
-    item.activityTime = get('[data-cl="activityTime"]');
-    item.activityEndTime = get('[data-cl="activityEndTime"]');
+    if (!item.activityId) SCHEDULE_FIELDS.forEach((name) => { item[name] = get(`[data-cl="${name}"]`); });
     if (!item.activityLocation) {
       item.activityLocationPlaceId = '';
       item.activityLocationLat = null;
@@ -2010,11 +1978,88 @@ function syncItemFromExpanded(el, id) {
     : item.activityLocation;
 
   syncChecklistNotesToActivity(item);
-  syncChecklistDateTimeToPlacement(item);
   syncChecklistBookingRequirementToActivity(item);
 
   renderBudgetTracker();
   scheduleChecklistAutosave();
+}
+
+const SCHEDULE_FIELDS = ['activityDate', 'activityTime', 'activityEndTime'];
+
+// The schedule owns these fields, so typing here moves the activity: a new start keeps its length, a new end
+// sets it. Every keystroke is worked out from how things were before the field was entered, so a half-typed
+// time leaves nothing behind.
+function bindScheduleInputs(itemEl, activityId) {
+  const activity = state.activities.find((a) => a.id === activityId);
+  const inputs = SCHEDULE_FIELDS.map((name) => itemEl.querySelector(`[data-cl="${name}"]`));
+  const [dateInput, startInput, endInput] = inputs;
+  const edited = (input) => Boolean(input.value) && input.value !== input.defaultValue;
+  const dayTyped = () => state.days.find((d) => d.date === dateInput.value && cityMatches(d.city, activity.city));
+  const current = () => ({
+    placement: { dayId: null, time: null, ...state.placements[activityId] },
+    minutes: scheduledMinutes(activity),
+    duration: actDurationHours(activity) * 60
+  });
+
+  let before = current();
+  // Until an unscheduled activity is given a start, an end already typed is meant as typed.
+  let startChosen = Boolean(before.placement.dayId);
+  let endChosen = false;
+
+  // Returns whether the typed end was impossible.
+  const apply = () => {
+    const dayId = (edited(dateInput) && dayTyped()?.id) || before.placement.dayId;
+    const start = startInput.value || (dayId && clockTime(getPlacementTimeRange(activity, before.placement).startMinutes));
+    const endTyped = edited(endInput) || endChosen;
+    const typedMinutes = endTyped ? minutesBetween(start, endInput.value) : null;
+    const time = edited(startInput) ? startInput.value : before.placement.time;
+    if (typedMinutes || time !== before.placement.time) {
+      scheduleActivity(activity, { dayId, time }, typedMinutes || before.minutes);
+    } else {
+      state.placements[activityId] = { ...before.placement, dayId };
+      setDuration(activity, before.duration);
+    }
+    Object.assign(state.bookingChecklist.find((x) => x.activityId === activityId), scheduledFields(activity), { updatedAt: new Date().toISOString() });
+    return Boolean(endTyped && start && endInput.value && !typedMinutes);
+  };
+
+  const settle = () => {
+    if (inputs.every((input) => input.value === input.defaultValue)) return;
+    const endRefused = apply();
+    const dateRefused = edited(dateInput) && !dayTyped();
+    if (dateRefused) showErrorBanner(`That date is not one of your days in ${activity.city}`);
+    else if (endRefused) showErrorBanner(END_BEFORE_START);
+    startChosen ||= edited(startInput);
+    endChosen = !startChosen && (endChosen || edited(endInput)) && Boolean(endInput.value) && !endRefused;
+
+    const fields = scheduledFields(activity);
+    if (fields.activityDate) inputs.forEach((input) => { input.value = fields[input.dataset.cl]; });
+    if (!fields.activityDate && dateRefused) dateInput.value = '';
+    if (!fields.activityDate && endRefused) endInput.value = '';
+    inputs.forEach((input) => { input.defaultValue = input.value; });
+
+    redrawSchedule([before.placement.dayId, state.placements[activityId].dayId]);
+    before = current();
+    scheduleChecklistAutosave();
+  };
+
+  inputs.forEach((input) => {
+    input.addEventListener('change', () => {
+      apply();
+      renderBudgetTracker();
+      scheduleChecklistAutosave();
+    });
+    input.addEventListener('blur', settle);
+  });
+}
+
+function redrawSchedule(dayIds) {
+  const draw = () => {
+    if (state.step === 3) renderArrange();
+    if (state.step === 4) renderItinerary();
+  };
+  draw();
+  updateCommutesForCityDays([...new Set(dayIds.filter(Boolean))]).then(draw).catch(() => {});
 }
 
 let checklistAutosaveTimer = null;
@@ -4102,6 +4147,7 @@ function onConfirmSelections() {
     if (budgetOptState.choiceIsRefined.get(a.id) && budgetOptState.refinements.has(a.id)) {
       const idx = state.activities.findIndex((x) => x.id === a.id);
       if (idx !== -1) state.activities[idx] = budgetOptState.refinements.get(a.id);
+      delete state.placements[a.id]?.endTime;
       swappedIds.add(a.id);
     }
   });
@@ -4977,8 +5023,7 @@ function openTimeEditPopup(activityId, anchorEl) {
   const placement = state.placements[activityId] || {};
   const range = getPlacementTimeRange(item, placement);
   const startTime = timeFromMinutes(range.startMinutes);
-  const durHours = actDurationHours(item);
-  const endTime = timeFromMinutes(range.endMinutes);
+  const endTime = clockTime(range.endMinutes);
 
   const rect = anchorEl.getBoundingClientRect();
   const left = Math.min(rect.left, window.innerWidth - 240);
@@ -5015,21 +5060,13 @@ function openTimeEditPopup(activityId, anchorEl) {
   const save = () => {
     const newStart = startInput.value;
     const newEnd = endInput.value;
-    const sMin = minutesFromTime(newStart);
-    const eMin = minutesFromTime(newEnd);
-    if (!Number.isFinite(sMin) || !Number.isFinite(eMin) || eMin <= sMin) {
-      showErrorBanner('End time must be after start time');
-      return;
-    }
-    const newDurHours = (eMin - sMin) / 60;
-    state.placements[activityId] = {
-      ...(state.placements[activityId] || {}),
-      time: newStart,
-      endTime: newEnd
-    };
-    if (Math.abs(newDurHours - durHours) > 0.01) {
-      item.duration_hours = newDurHours;
-      if (item.timing) item.timing.duration_minutes = eMin - sMin;
+    if (newStart !== startTime || newEnd !== endTime) {
+      const minutes = minutesBetween(newStart, newEnd);
+      if (!minutes) {
+        showErrorBanner(END_BEFORE_START);
+        return;
+      }
+      scheduleActivity(item, { dayId: placement.dayId ?? null, time: newStart }, minutes);
     }
     closeTimeEditPopup();
     renderArrange();
@@ -5311,6 +5348,38 @@ function getPlacementTimeRange(activity, placementOverride = null) {
     endMinutes: startMinutes + durationMinutes
   };
 }
+
+const scheduledMinutes = (activity) => {
+  const { startMinutes, endMinutes } = getPlacementTimeRange(activity);
+  return endMinutes - startMinutes;
+};
+
+// An activity's day and times as the checklist shows them; blank while it is on no day.
+function scheduledFields(activity) {
+  const day = state.days.find((d) => d.id === state.placements[activity.id]?.dayId);
+  if (!day) return { activityDate: '', activityTime: '', activityEndTime: '', dateTime: '' };
+  const { startMinutes, endMinutes } = getPlacementTimeRange(activity);
+  const activityTime = clockTime(startMinutes);
+  return { activityDate: day.date, activityTime, activityEndTime: clockTime(endMinutes), dateTime: `${day.date}T${activityTime}` };
+}
+
+function setDuration(activity, minutes) {
+  activity.duration_hours = minutes / 60;
+  if (activity.timing) activity.timing.duration_minutes = minutes;
+}
+
+// `endTime` only fits an end on the same day; past midnight the length carries it.
+function placementAt({ dayId, time }, minutes) {
+  const end = time ? minutesFromTime(time) + minutes : Infinity;
+  return { dayId, time, endTime: end < 24 * 60 ? timeFromMinutes(end) : null };
+}
+
+function scheduleActivity(activity, slot, minutes) {
+  state.placements[activity.id] = placementAt(slot, minutes);
+  setDuration(activity, minutes);
+}
+
+const END_BEFORE_START = 'End time must be after start time';
 
 const HOTEL_CHECKIN_MIN = 30;
 
@@ -6110,38 +6179,25 @@ function openFinalizeModal() {
     .filter((d) => cityMatches(d.city, activeCity))
     .sort((a, b) => new Date(a.date) - new Date(b.date));
 
-  // Build initial lockedSet from timing.fixed + verified checklist
-  const lockedSet = [];
-  for (const activity of approved) {
-    const fixed = activity.timing?.fixed;
-    if (fixed?.date && fixed?.time) {
-      lockedSet.push({ activity, date: fixed.date, time: fixed.time, sourceKind: 'fixed', checked: true });
-      continue;
-    }
-    const item = (state.bookingChecklist || []).find(
-      (c) => c.type === 'activity' && c.verified && String(c.activityId) === String(activity.id)
-    );
-    if (item?.activityDate && item?.activityTime) {
-      const endOverride = item.activityEndTime ? parseTimeTo24(item.activityEndTime) : '';
-      lockedSet.push({ activity, date: item.activityDate, time: parseTimeTo24(item.activityTime), endOverride, sourceKind: 'verified', checked: true });
-    } else {
-      const placement = state.placements[activity.id];
-      const day = placement?.dayId ? state.days.find((d) => d.id === placement.dayId) : activeDays[0];
-      lockedSet.push({ activity, date: day?.date || activeDays[0]?.date || '', time: parseTimeTo24(placement?.time || actPreferredTime(activity) || typeToTime(activity.type)), sourceKind: item ? 'verified' : 'none', checked: false });
-    }
-  }
-
-  function deriveEndTime(entry) {
-    if (entry.endOverride) return entry.endOverride;
-    const durMins = entry.activity.timing?.duration_minutes || actDurationHours(entry.activity) * 60 || 60;
-    const totalMins = minutesFromTime(entry.time) + durMins;
-    const h = Math.floor(totalMins / 60) % 24;
-    const m = totalMins % 60;
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-  }
-
-  // State for the modal (mutable during interaction)
-  const modalState = lockedSet.map((e) => ({ ...e, endTime: deriveEndTime(e), expanded: false }));
+  // Mutable while the dialog is open. Bookings start out locked where the schedule has them.
+  const modalState = approved.map((activity) => {
+    const fixed = activity.timing?.fixed?.date && activity.timing.fixed.time ? activity.timing.fixed : null;
+    const booked = isConfirmedBooking(activity.id);
+    const placement = state.placements[activity.id];
+    const day = activeDays.find((d) => d.id === placement?.dayId);
+    const { startMinutes, endMinutes } = getPlacementTimeRange(activity, fixed ? { time: fixed.time } : placement);
+    return {
+      activity,
+      date: fixed?.date || (day || activeDays[0])?.date || '',
+      time: clockTime(startMinutes),
+      endTime: clockTime(endMinutes),
+      minutes: endMinutes - startMinutes,
+      sourceKind: fixed ? 'fixed' : booked ? 'verified' : 'none',
+      checked: Boolean(fixed || (booked && day)),
+      edited: false,
+      expanded: false
+    };
+  });
 
   function renderRows() {
     const byDate = {};
@@ -6215,6 +6271,8 @@ function openFinalizeModal() {
         } else {
           modalState[idx].endTime = inp.value;
         }
+        modalState[idx].minutes = minutesBetween(modalState[idx].time, modalState[idx].endTime);
+        modalState[idx].edited = true;
         updateConflicts();
       });
     });
@@ -6224,7 +6282,7 @@ function openFinalizeModal() {
     const checked = modalState.filter((e) => e.checked);
     const conflicts = findLockedOverlaps(checked.map((e) => ({
       ...e,
-      activity: { ...e.activity, timing: { ...(e.activity.timing || {}), duration_minutes: minutesFromTime(e.endTime) - minutesFromTime(e.time) } }
+      activity: { ...e.activity, timing: { ...(e.activity.timing || {}), duration_minutes: e.minutes } }
     })));
     const banner = document.getElementById('finalizeConflictBanner');
     const confirmBtn = document.getElementById('finalizeConfirmBtn');
@@ -6241,26 +6299,15 @@ function openFinalizeModal() {
 
   async function onConfirm() {
     const checked = modalState.filter((e) => e.checked);
+    if (checked.some((e) => !e.minutes)) {
+      showErrorBanner(END_BEFORE_START);
+      return;
+    }
     // Persist inline time edits back to state
-    for (const entry of checked) {
-      if (entry.sourceKind === 'fixed') {
-        entry.activity.timing.fixed = {
-          date: entry.date,
-          time: entry.time,
-          reason: entry.activity.timing.fixed?.reason || ''
-        };
-        state.activities = state.activities.map((a) => (a.id === entry.activity.id ? entry.activity : a));
-      } else if (entry.sourceKind === 'verified') {
-        const item = (state.bookingChecklist || []).find(
-          (c) => c.type === 'activity' && String(c.activityId) === String(entry.activity.id)
-        );
-        if (item) {
-          item.activityDate = entry.date;
-          item.activityTime = entry.time;
-          item.activityEndTime = entry.endTime;
-          syncChecklistDateTimeToPlacement(item);
-        }
-      }
+    for (const { activity, time, minutes, sourceKind } of checked.filter((e) => e.edited)) {
+      if (sourceKind === 'fixed') activity.timing.fixed.time = time;
+      state.activities = state.activities.map((a) => (a.id === activity.id ? activity : a));
+      scheduleActivity(activity, { dayId: state.placements[activity.id]?.dayId ?? null, time }, minutes);
     }
     saveSnapshot();
     refreshTripHealth();
@@ -6482,7 +6529,7 @@ async function autoArrangeActiveCity(opts = {}) {
     const dateToDay = Object.fromEntries(activeDays.map((d) => [d.date, d]));
     for (const entry of lockedSet) {
       const day = dateToDay[entry.date];
-      if (day) state.placements[entry.activity.id] = { dayId: day.id, time: entry.time, endTime: entry.endTime || null };
+      if (day) state.placements[entry.activity.id] = placementAt({ dayId: day.id, time: entry.time }, entry.minutes);
     }
     state.arrangeUnplaced[activeCity] = [];
     state.arrangedSignatures[activeCity] = cityDayKey(activeDays, activeCity);
@@ -6500,18 +6547,14 @@ async function autoArrangeActiveCity(opts = {}) {
   });
 
   try {
-    const lockedActivities = lockedSet.map((entry) => {
-      const fallback = entry.activity.timing?.duration_minutes || actDurationHours(entry.activity) * 60 || 60;
-      const fromEnd = entry.endTime ? minutesFromTime(entry.endTime) - minutesFromTime(entry.time) : 0;
-      return {
-        id: entry.activity.id,
-        date: entry.date,
-        time: entry.time,
-        duration_minutes: fromEnd > 0 ? fromEnd : fallback,
-        type: entry.activity.type,
-        name: entry.activity.name
-      };
-    });
+    const lockedActivities = lockedSet.map((entry) => ({
+      id: entry.activity.id,
+      date: entry.date,
+      time: entry.time,
+      duration_minutes: entry.minutes,
+      type: entry.activity.type,
+      name: entry.activity.name
+    }));
 
     const ANCHOR_ID_BY_KIND = {
       arrival: logisticsArrivalId(activeCity),
@@ -6609,7 +6652,7 @@ async function autoArrangeActiveCity(opts = {}) {
     // Locked activities always win — overwrite any placements the LLM may have emitted
     for (const entry of lockedSet) {
       const day = dateToDay[entry.date];
-      if (day) state.placements[entry.activity.id] = { dayId: day.id, time: entry.time, endTime: entry.endTime || null };
+      if (day) state.placements[entry.activity.id] = placementAt({ dayId: day.id, time: entry.time }, entry.minutes);
     }
 
     const unplacedItems = unplaced
