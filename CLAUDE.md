@@ -44,7 +44,7 @@ TravelPlannerAgent is a full-stack AI travel itinerary builder: an Express.js ba
 
 ### Request Flow
 
-1. **Auth**: Clerk JS blocks the frontend UI until a session is active. All backend routes use `clerkMiddleware()` + `requireAuth()`; user data is scoped by `req.auth.userId`.
+1. **Auth**: Clerk JS blocks the frontend UI until a session is active. All backend routes use `clerkMiddleware()` + `requireConfiguredAuth` (401 when not signed in; only a page opened directly is redirected); user data is scoped by `req.auth.userId`.
 2. **Planning**: The frontend's 5-step workflow (Cities → Activities → Arrange → Review → Trip Health) calls `/api/plan` (SSE stream), `/api/arrange`, `/api/activity/refine`, and `/api/activity/replace`.
 3. **AI calls**: A global semaphore caps city-planning and memory-reconciliation LLM calls at 10 concurrent across all users, regardless of provider; chat, arrange, refine and replace instead allow 4 at a time per user and queue the rest (`middleware/userLlmLimit.js`). Cities are planned 3 in parallel. GPT-5.6 handles activity planning; GPT-5.4-mini handles chat concierge and activity refinement; Claude Sonnet 4.6 handles auto-arrange; Haiku handles fast profile summaries and memory reconciliation.
 4. **State**: Client stores state in localStorage, synced to server on sign-in (last-write-wins). Server persists to flat JSON files under `/data/`.

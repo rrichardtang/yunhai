@@ -116,7 +116,7 @@ Add Clerk authentication and per-user email forwarding so each traveler has priv
 ### Auth boundary
 - Frontend initializes Clerk JS and blocks planner UI until session is active.
 - Frontend sends `Authorization: Bearer <Clerk session token>` with API requests.
-- Express uses `clerkMiddleware()` + `requireAuth()` for protected routes.
+- Express uses `clerkMiddleware()` + `requireConfiguredAuth` for protected routes.
 
 ### Data ownership
 - `itineraries.json` items get `userId` from Clerk `req.auth.userId`.

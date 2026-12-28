@@ -626,7 +626,7 @@ function saveProfiles(store) {
 }
 
 function syncToServer(field, value) {
-  if (!state.authReady) return;
+  if (!state.authReady || isDemo()) return;
   apiFetch(`/api/userdata/${field}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -7959,7 +7959,7 @@ async function loadItineraryById(id) {
 // The public copy leaves things out, and an owner can edit and save from their own link, so they get the full trip.
 async function loadPublicSharedItinerary(id) {
   const own = await apiFetch(`/api/itinerary/${encodeURIComponent(id)}`);
-  const notTheirs = [401, 403, 404].includes(own.status);
+  const notTheirs = [403, 404].includes(own.status);
   const res = notTheirs ? await fetch(`/api/public/itinerary/${encodeURIComponent(id)}`) : own;
   if (!res.ok) throw new Error('Failed to load shared itinerary');
   const data = await res.json();
@@ -8897,6 +8897,7 @@ function saveSnapshot() {
       // Someone else's trip, or deleted elsewhere: from here on it is an unsaved trip.
       if (res.status !== 404 || state.currentItineraryId !== id) return;
       state.currentItineraryId = null;
+      localStorage.setItem('chat_session_id', state.chatSessionId);
       updateCalendarControls();
       saveSnapshot();
     }).catch(() => {});
@@ -9168,7 +9169,10 @@ async function maybeLoadSharedItineraryFromUrl() {
     return true;
   } catch {
     const offline = loadMinimalOfflinePayload(itineraryId);
-    if (!offline) return false;
+    if (!offline) {
+      showErrorBanner('Could not open this trip. Reload the page to try again.');
+      return false;
+    }
 
     const offlineRows = Array.isArray(offline.itineraryRows)
       ? offline.itineraryRows

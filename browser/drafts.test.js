@@ -176,6 +176,8 @@ test('a draft stored by another tab is not overwritten without asking', async ()
 
 test('the landing page demo neither replaces a visitor\'s draft nor asks about it', async () => {
   page = await planner.openPlanner(context);
+  const accountWrites = [];
+  page.on('request', (request) => { if (request.method() === 'PUT') accountWrites.push(request.url()); });
   await page.evaluate(() => { location.href = '/plan?embed=1'; });
   await page.locator('body.is-embed').waitFor();
   const demo = parisTrip({ E: { time: '10:00' } }, { tripName: 'Demo trip' });
@@ -186,6 +188,7 @@ test('the landing page demo neither replaces a visitor\'s draft nor asks about i
   await page.locator('.save-activity-notes').first().click();
   await page.evaluate(() => clearSnapshot());
   assert.equal(await dialog().count(), 0);
+  assert.deepEqual(accountWrites, []);
   assert.equal((await storedDraft())?.tripName, 'My draft');
 });
 
@@ -206,11 +209,13 @@ test('saving a trip that was deleted on another device asks before taking the dr
   page = await planner.openPlanner(context);
   await openTrip(page, 'Saved trip');
   await goTo(page, 'Review');
+  const chatSession = await page.evaluate(() => state.chatSessionId);
   planner.clearTrips();
   await saveButton().click();
   await dialog().getByText('My draft').waitFor();
   await page.locator('#confirmYes').click();
   assert.equal((await storedDraft()).tripName, 'Saved trip');
+  assert.equal(await page.evaluate(() => ensureChatSessionId()), chatSession);
 });
 
 test('Save in the checklist asks again after a Cancel', async () => {
@@ -252,4 +257,36 @@ test('a trip finished in one tab does not overwrite its draft still open in anot
   await finished.locator('.step-panel.active .save-progress-btn').click();
   await saved;
   assert.equal((await storedDraft()).tripName, 'Edited in the other tab');
+});
+
+test('a save refused because the login lapsed keeps the trip attached to the account', async () => {
+  const { id } = planner.saveTrip(parisTrip({ A: { time: '10:00' } }, { tripName: 'Saved trip' }));
+  page = await planner.openPlanner(context);
+  await openTrip(page, 'Saved trip');
+  await goTo(page, 'Setup');
+  planner.stubs[`/api/itinerary/${id}`] = (_req, res) => res.status(401).json({ error: 'not_signed_in' });
+  try {
+    await page.locator('#tripName').fill('First edit');
+    await saveOpenTrip();
+  } finally {
+    delete planner.stubs[`/api/itinerary/${id}`];
+  }
+  await page.locator('#tripName').fill('Second edit');
+  await saveOpenTrip();
+  assert.equal(await dialog().count(), 0);
+  const stored = await page.evaluate(async (tripId) => (await (await fetch(`/api/itinerary/${tripId}`)).json()).itinerary, id);
+  assert.equal(stored.tripName, 'Second edit');
+  await assertDraftIsIntact();
+});
+
+test('a share link that cannot be opened says so', async () => {
+  const { id } = planner.saveTrip(parisTrip({ A: { time: '10:00' } }));
+  planner.stubs[`/api/itinerary/${id}`] = (_req, res) => res.status(401).json({ error: 'not_signed_in' });
+  try {
+    page = await planner.openPlanner(context, `?itinerary=${id}`);
+    await page.locator('#errorBanner', { hasText: 'Could not open this trip' }).waitFor();
+    assert.equal(await page.evaluate(() => state.currentItineraryId), null);
+  } finally {
+    delete planner.stubs[`/api/itinerary/${id}`];
+  }
 });

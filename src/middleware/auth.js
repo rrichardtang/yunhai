@@ -1,4 +1,4 @@
-const { requireAuth } = require('@clerk/express');
+const { clerkMiddleware } = require('@clerk/express');
 const { resolveUserId } = require('../preferences');
 const { isEntitled } = require('../entitlements');
 const { debugLog } = require('../services/debugLog');
@@ -7,7 +7,13 @@ function requireConfiguredAuth(req, res, next) {
   if (!process.env.CLERK_SECRET_KEY || !process.env.CLERK_PUBLISHABLE_KEY) {
     return res.status(503).json({ error: 'Clerk is not configured' });
   }
-  return requireAuth()(req, res, next);
+  // Clerk's own requireAuth() always redirects, and a redirected PUT ends in a 404 that reads as "no such trip".
+  return clerkMiddleware()(req, res, (err) => {
+    if (err) return next(err);
+    if (getAuthedUserId(req)) return next();
+    const openedAsPage = req.method === 'GET' && req.accepts(['json', 'html']) === 'html';
+    return openedAsPage ? res.redirect(process.env.CLERK_SIGN_IN_URL || '/') : res.status(401).json({ error: 'not_signed_in' });
+  });
 }
 
 function getAuthedUserId(req) {
