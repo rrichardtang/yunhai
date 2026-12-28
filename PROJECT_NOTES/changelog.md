@@ -2324,3 +2324,12 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - Saved verify/dismiss marks (`issueMeta`) are still honoured, so issues dismissed earlier stay dismissed.
 - The badge popover now lists every open issue, scrolling when long, instead of only the first. It updates
   after every edit, open or not, and closes when no trip is loaded.
+
+## [2026-12-28] Resizing a card on Arrange sticks; two lint rules
+- `public/app.js`: a leftover page-wide `mouseup` listener ended every resize before it saved. Auto-arranged
+  cards went back to their old length on the next redraw, and Trip Health missed the change.
+- Opening a saved trip that has no stored cities or travel no longer shows the previous trip's.
+- `scripts/checkPractices.js`: L11 (page-wide drag listeners that cannot be removed) and L12 (opening a trip
+  with the previous trip's value as fallback). Both flag the previous version. C9 now asks for real gestures.
+- Checked in Chromium with fake sign-in: 36 steps with real clicks, drags and typing across Review, the
+  budget optimizer, Arrange, Finalize and the checklist.

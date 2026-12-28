@@ -25,6 +25,8 @@ Checked on every Edit/Write, in `npm test`, and across the repo before every pus
 | L8 | Modules only tests load | Tests passed against copies of the live code |
 | L9 | Judging a venue change by the label, or treating a null venue as missing | A restaurant swap kept the old address; a walk got a bar's hours |
 | L10 | An activity field not classified in `services/changeVenue.js` | The old venue's photo, Maps link and tips stayed after a swap |
+| L11 | A page-wide mouse, pointer or touch listener that can never be removed | One ended every card resize before the resize could save |
+| L12 | Opening a trip and falling back to the previous trip's value | A trip saved without cities would have shown the last trip's |
 
 ## Judgement (felix answers each one)
 
@@ -101,10 +103,13 @@ and a server in another timezone.
 Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`.
 Anything on screen that shows stored state is redrawn where that state changes, not at each caller.
 List every view built from the same markup, popups included. Drawing a view never changes stored data.
+Prove it by doing what the user does, such as the real click, drag or resize, not by calling the render
+function it should lead to.
 *Past:* opening a trip kept the previous trip's name, budget and travellers; a popover
 stayed open, describing a deleted trip, once its only close button was removed; a draft's
 row opened another trip that had since been saved over it, first in a panel, then in a popup; showing
-Trip Health erased a declined activity's confirmation number, then kept naming an activity already replaced.
+Trip Health erased a declined activity's confirmation number, then kept naming an activity already
+replaced; a resized card kept its old end time, because the redraw was only ever tested by calling it.
 
 ### C10 Outside logins expire and get revoked
 Cover expiry, refresh, revocation and a temporary provider error. Identity comes from the session.

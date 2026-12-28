@@ -6642,7 +6642,6 @@ async function autoArrangeActiveCity(opts = {}) {
 }
 
 let activePlacedCardDragCleanup = null;
-let placedCardDragMouseupFallbackBound = false;
 let placedTooltipLayer = null;
 let currentDragMode = null;
 
@@ -6708,13 +6707,6 @@ function clearActivePlacedCardDrag() {
 }
 
 function bindPlacedCardInteractions() {
-  if (!placedCardDragMouseupFallbackBound) {
-    document.addEventListener('mouseup', () => {
-      clearActivePlacedCardDrag();
-    });
-    placedCardDragMouseupFallbackBound = true;
-  }
-
   const HOLD_DELAY_MS = 100;
   const MOVE_THRESHOLD_PX = 5;
   const RESIZE_EDGE_PX = 14;
@@ -7832,12 +7824,12 @@ function hydrateLoadedItinerary(itinerary) {
   state.bookingChecklist = Array.isArray(itinerary?.bookingChecklist?.checklist)
     ? itinerary.bookingChecklist.checklist.map(normalizeChecklistItem)
     : [];
-  state.bookingChecklistNotificationPrefs = itinerary?.bookingChecklist?.notificationPrefs || state.bookingChecklistNotificationPrefs;
+  state.bookingChecklistNotificationPrefs = itinerary?.bookingChecklist?.notificationPrefs || {};
   state.bookingChecklistIssueMeta = itinerary?.bookingChecklist?.issueMeta || {};
   state.cities = Array.isArray(itinerary.cities)
     ? itinerary.cities.map(normalizeCityData)
-    : state.cities;
-  state.travels = Array.isArray(itinerary.travels) ? itinerary.travels.slice(0, 1).map(normalizeTravelEntry) : state.travels;
+    : [];
+  state.travels = Array.isArray(itinerary.travels) ? itinerary.travels.slice(0, 1).map(normalizeTravelEntry) : [];
   state.days = Array.isArray(itinerary.days)
     ? itinerary.days.map((day) => ({ id: day.id || `${day.city}-${day.date}`, city: day.city, date: day.date }))
     : [];
@@ -8824,7 +8816,7 @@ function hydrateFromSnapshot(snapshot) {
   state.bookingChecklist = Array.isArray(snapshot.bookingChecklist)
     ? snapshot.bookingChecklist.map(normalizeChecklistItem)
     : [];
-  state.bookingChecklistNotificationPrefs = snapshot.bookingChecklistNotificationPrefs || state.bookingChecklistNotificationPrefs;
+  state.bookingChecklistNotificationPrefs = snapshot.bookingChecklistNotificationPrefs || {};
   state.bookingChecklistIssueMeta = snapshot.bookingChecklistIssueMeta || {};
 
   els.tripName.value = state.tripName;

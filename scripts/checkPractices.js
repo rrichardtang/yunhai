@@ -59,6 +59,11 @@ const RULES = [
     id: 'L9', files: APP_CODE, except: /^src\/services\/changeVenue\.js$/,
     pattern: /\.name\s*[!=]==\s*(activity|original|a)\??\.name\b|\.venue_name\s*(\|\||\?\?|[!=]==)\s*\(?(activity|original|a)\??\.venue_name\b/,
     fix: 'A label does not say whether the venue changed, and a null venue is an answer. Use venueAfter() in services/changeVenue.js.'
+  },
+  {
+    id: 'L11', files: APP_CODE,
+    pattern: /\b(document|window)\.addEventListener\(\s*['"](mouse|pointer|touch)\w+['"],\s*(async\s*)?(\(|function\b|\w+\s*=>)/,
+    fix: 'Nothing can remove this listener, so it runs during every later drag. Name it, add it when the gesture starts and remove it when it ends.'
   }
 ];
 
@@ -114,6 +119,18 @@ function unclassifiedFields(sources, root) {
   }));
 }
 
+// state.x = opened.x || state.x: when the opened trip has no x, it silently gets the last trip's.
+function leftoverFallbacks(sources, root) {
+  return sources
+    .filter(({ file }) => APP_CODE.test(pathInRepo(file, root)))
+    .flatMap(({ file, text }) => [...text.matchAll(/^(?:async )?function hydrate\w*\([\s\S]*?^}/gm)]
+      .flatMap((body) => [...body[0].matchAll(/\bstate\.(\w+)\s*=(?!=)[^;]*?(?:\|\||\?\?|:)\s*state\.\1\b/g)]
+        .map((m) => ({
+          id: 'L12', file, line: lineOf(text, body.index + m.index), text: `state.${m[1]}`,
+          fix: "Falls back to the previous trip's value. Use an empty default."
+        }))));
+}
+
 function testOnlyModules(sources, root) {
   const production = sources.filter(({ file }) => !TEST_FILE.test(file));
   const required = new Set(production.flatMap(({ file, text }) => [...text.matchAll(/require\('(\.[^']+)'\)/g)]
@@ -133,7 +150,8 @@ function repoViolations(root = ROOT) {
     ...sources.flatMap(({ file }) => violations(file, root)),
     ...deadFunctions(sources),
     ...testOnlyModules(sources, root),
-    ...unclassifiedFields(sources, root)
+    ...unclassifiedFields(sources, root),
+    ...leftoverFallbacks(sources, root)
   ];
 }
 

@@ -73,6 +73,10 @@ const PAST_BUGS = {
       'const updatedName = updates.name || activity.name;',
       'const searchName = venueAfter(activity, updates) || updatedName;'
     ]
+  },
+  L11: {
+    bugs: ["document.addEventListener('mouseup', () => {", "window.addEventListener('pointermove', (e) => {"],
+    fine: ["document.addEventListener('mouseup', up);", "card.addEventListener('mousedown', (e) => {", "document.addEventListener('click', () => {"]
   }
 };
 
@@ -104,6 +108,24 @@ test('an activity field nobody classified is reported', () => {
   write('fields/src/services/changeVenue.js', "module.exports = { CLASSIFIED_FIELDS: new Set(['name']) };\n");
   write('fields/src/server.js', "require('./services/changeVenue');\nconsole.log(activity.name, linkedActivity?.chef_name, activity.toString());\n// activity.old_note\nconsole.log(session.lastActivity.timestamp, recentActivity.length);\n");
   assert.deepEqual(repoViolations(root).map((v) => `${v.id} ${v.text}`), ['L10 chef_name']);
+});
+
+test('opening a trip may not fall back to the last one', () => {
+  const root = path.join(dir, 'opening');
+  write('opening/public/app.js', [
+    'hydrateTrip(); setKeys();',
+    'function hydrateTrip(trip) {',
+    '  state.prefs = trip.prefs || state.prefs;',
+    '  state.cities = Array.isArray(trip.cities)',
+    '    ? trip.cities',
+    '    : state.cities;',
+    '  state.arrangeCity = trip.arrangeCity || state.days[0]?.city || null;',
+    '}',
+    'function setKeys(data) {',
+    '  state.keys = data.keys || state.keys;',
+    '}'
+  ].join('\n'));
+  assert.deepEqual(repoViolations(root).map((v) => `${v.id} ${v.line} ${v.text}`), ['L12 3 state.prefs', 'L12 4 state.cities']);
 });
 
 test('the repo it guards currently passes it', () => {

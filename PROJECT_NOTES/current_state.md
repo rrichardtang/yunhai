@@ -1,6 +1,6 @@
 # Current State
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-28_
 
 ## Objective
 Land the codebase review and the calendar-sync fixes on `claude/determined-noether-ctw5s5`. Then do the keyed verifications that have been outstanding since summer.
@@ -26,7 +26,7 @@ Production planning is one `gpt-5.6` call per city with `SYSTEM_PROMPT_GPT_LEAN`
 - Two cities (or hotels) sharing a travel day is normal, never a conflict.
 - Identity always comes from `getAuthedUserId(req)`.
 - Flat-file stores go through `services/jsonStore.js`; async routes through `asyncHandler`.
-- Pushes need lint rules L1-L10 clean and felix's answers for the exact commit (`scripts/prePushReview.js`).
+- Pushes need lint rules L1-L12 clean and felix's answers for the exact commit (`scripts/prePushReview.js`).
 - A new activity field must be classified in `services/changeVenue.js`.
 - Deploys via `deployment/promotion.sh` only.
 

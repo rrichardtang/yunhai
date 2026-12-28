@@ -122,7 +122,7 @@ the next one.
 
 It is enforced twice:
 
-- `scripts/checkPractices.js` holds the rules a machine can check (L1–L10). It runs as a PostToolUse hook
+- `scripts/checkPractices.js` holds the rules a machine can check (L1–L12). It runs as a PostToolUse hook
   on every Edit/Write, across the repo in `npm test`, and again before a push. By hand:
   `node scripts/checkPractices.js --all`. Files changed through Bash skip the first of these.
 - `scripts/prePushReview.js` runs as a PreToolUse hook on Bash and blocks `git push` until those rules

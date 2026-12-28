@@ -29,6 +29,17 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 budget set this happens on the Decline click; otherwise at the next step change or checklist view.
 **Next action:** Owner to approve keeping the item, so approving the activity again restores the number.
 
+## [2026-12-28] The browser has no automated tests
+**Status:** Approved, next after this push
+**Description:** The real-click checks behind the recent `public/app.js` fixes are throwaway scripts.
+**Next action:** Turn them into Playwright tests in the repo that the push gate runs, before the data-loss fixes.
+
+## [2026-12-28] Un-approving an activity leaves it on the checklist
+**Status:** Deferred
+**Description:** `checklistFromState` drops declined activities only, so one switched back from approved to
+undecided still counts in Trip Health and can show a conflict.
+**Next action:** Decide with the declined-activity fix above; both are in the same filter.
+
 ## [2026-12-26] Editing a saved trip silently replaces an unsaved draft
 **Status:** Pending input
 **Description:** Only one draft is stored (`travelplanner_snapshot`), so opening a saved trip and saving any
