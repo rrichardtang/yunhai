@@ -173,3 +173,83 @@ test('a draft stored by another tab is not overwritten without asking', async ()
   await first.locator('#confirmNo').click();
   assert.equal((await storedDraft()).tripName, 'Other tab');
 });
+
+test('the landing page demo neither replaces a visitor\'s draft nor asks about it', async () => {
+  page = await planner.openPlanner(context);
+  await page.evaluate(() => { location.href = '/plan?embed=1'; });
+  await page.locator('body.is-embed').waitFor();
+  const demo = parisTrip({ E: { time: '10:00' } }, { tripName: 'Demo trip' });
+  await page.evaluate((trip) => {
+    window.applyDemoState(trip);
+    setStep(2);
+  }, demo);
+  await page.locator('.save-activity-notes').first().click();
+  await page.evaluate(() => clearSnapshot());
+  assert.equal(await dialog().count(), 0);
+  assert.equal((await storedDraft())?.tripName, 'My draft');
+});
+
+test('saving someone else\'s shared trip asks before taking the draft\'s place', async () => {
+  const { id } = planner.saveTrip(parisTrip({ A: { time: '10:00' } }, { tripName: 'Friend\'s trip' }), 'a-friend');
+  page = await planner.openPlanner(context, `?itinerary=${id}`);
+  await page.evaluate(() => { setViewMode('planning'); setStep(2); });
+  await saveButton().click();
+  await dialog().getByText('My draft').waitFor();
+  await page.locator('#confirmYes').click();
+  assert.equal((await storedDraft()).tripName, 'Friend\'s trip');
+  await page.goto(page.url().split('/plan')[0] + '/plan');
+  await page.locator('#resumeTripsList [data-resume-draft]').waitFor();
+});
+
+test('saving a trip that was deleted on another device asks before taking the draft\'s place', async () => {
+  planner.saveTrip(parisTrip({ A: { time: '10:00' } }, { tripName: 'Saved trip' }));
+  page = await planner.openPlanner(context);
+  await openTrip(page, 'Saved trip');
+  await goTo(page, 'Review');
+  planner.clearTrips();
+  await saveButton().click();
+  await dialog().getByText('My draft').waitFor();
+  await page.locator('#confirmYes').click();
+  assert.equal((await storedDraft()).tripName, 'Saved trip');
+});
+
+test('Save in the checklist asks again after a Cancel', async () => {
+  await startNewTrip('New trip');
+  await planParis();
+  await saveButton().click();
+  await page.locator('#confirmNo').click();
+  await page.locator('#checklistBtn').click();
+  await page.locator('#checklistModalSave').click();
+  await dialog().getByText('My draft').waitFor();
+  await page.locator('#confirmYes').click();
+  assert.equal((await storedDraft()).tripName, 'New trip');
+});
+
+test('agreeing to replace a draft counts once', async () => {
+  const other = await planner.openPlanner(context);
+  await other.locator('#resumeTripsList [data-resume-draft]').click();
+  await startNewTrip('New trip');
+  await saveButton().click();
+  await page.locator('#confirmYes').click();
+  await other.locator('.step-panel.active .save-progress-btn').click();
+  await other.locator('#confirmYes').click();
+  assert.equal((await storedDraft()).tripName, 'My draft');
+  await saveButton().click();
+  await dialog().getByText('My draft').waitFor();
+});
+
+test('a trip finished in one tab does not overwrite its draft still open in another', async () => {
+  const finished = await planner.openPlanner(context);
+  await finished.locator('#resumeTripsList [data-resume-draft]').click();
+  page = await planner.openPlanner(context);
+  await page.locator('#resumeTripsList [data-resume-draft]').click();
+  await finished.evaluate(() => generateItinerary());
+  await finished.locator('#step4.active').waitFor();
+  await goTo(page, 'Setup');
+  await page.locator('#tripName').fill('Edited in the other tab');
+  await saveButton().click();
+  const saved = finished.waitForResponse((response) => response.request().method() === 'PUT' && response.url().includes('/api/itinerary/'));
+  await finished.locator('.step-panel.active .save-progress-btn').click();
+  await saved;
+  assert.equal((await storedDraft()).tripName, 'Edited in the other tab');
+});

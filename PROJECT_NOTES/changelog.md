@@ -2364,7 +2364,10 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 
 ## [2026-12-28] The unsaved draft is never replaced without asking
 - `public/app.js`: drafts carry a `draftId`. Editing, regenerating or finishing any other trip leaves the stored draft alone.
-  Saving an unfinished new trip while another draft is stored asks first and names the draft.
+  Saving an unfinished new trip while another draft is stored asks first and names the draft. So does saving someone
+  else's shared trip, or one deleted elsewhere: before, the server's "not found" was ignored.
+- The landing page demo no longer overwrites a visitor's own draft.
 - Deleting the draft no longer closes a saved trip that is open.
+- The Save button in the checklist works; it was never connected.
 - Review: Next opens as soon as one activity is approved. It stayed disabled until something else redrew the page.
-- 9 browser tests (`browser/drafts.test.js`, `browser/tripHealth.test.js`).
+- 15 browser tests (`browser/drafts.test.js`, `browser/tripHealth.test.js`).

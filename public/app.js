@@ -1689,13 +1689,6 @@ function renderChecklistModal() {
 }
 
 function bindChecklistEvents(el) {
-  el.querySelector('#checklistModalSave')?.addEventListener('click', () => {
-    buildChecklistFromState();
-    saveSnapshot();
-    renderActivities();
-    updateFinalizeBtn();
-  });
-
   // Search input
   const searchInput = el.querySelector('#clSearchInput');
   searchInput?.addEventListener('input', (e) => {
@@ -8260,6 +8253,7 @@ async function generateItinerary() {
   updateCalendarControls();
   renderItinerary();
   if (!otherDraft()) clearSnapshot();
+  state.draftId = null;
   await fetchSavedItineraries();
   renderMyTrips();
   setStep(4);
@@ -8815,13 +8809,24 @@ window.addEventListener('storage', (e) => {
   fetchSavedItineraries().then(renderMyTrips);
 });
 
+// The landing page demo runs this app in the visitor's own browser storage.
+const isDemo = () => document.body.classList.contains('is-embed');
+
 function clearSnapshot() {
+  if (isDemo()) return;
   persist.remove(SNAPSHOT_KEY);
   syncToServer('snapshot', null);
   renderMyTrips();
 }
 
+// The Save buttons. Autosaves call saveSnapshot, which does not ask again after a Cancel.
+function saveProgress() {
+  state.keptDraftId = null;
+  saveSnapshot();
+}
+
 function saveSnapshot() {
+  if (isDemo()) return;
   syncTripMetaFromInputs();
   state.draftId ||= uid();
   buildChecklistFromState();
@@ -8851,6 +8856,7 @@ function saveSnapshot() {
   if (!draft) {
     persist.saveJson(SNAPSHOT_KEY, payload);
     syncToServer('snapshot', payload);
+    state.replaceableDraftId = null;
   } else if (!state.currentItineraryId) {
     askToReplaceDraft(draft);
   }
@@ -8862,8 +8868,9 @@ function saveSnapshot() {
   }
   renderMyTrips();
 
-  if (state.currentItineraryId) {
-    apiFetch(`/api/itinerary/${encodeURIComponent(state.currentItineraryId)}`, {
+  const id = state.currentItineraryId;
+  if (id) {
+    apiFetch(`/api/itinerary/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -8886,6 +8893,12 @@ function saveSnapshot() {
         },
         schedulingPrefs: state.schedulingPrefs || defaultSchedulingPrefs()
       })
+    }).then((res) => {
+      // Someone else's trip, or deleted elsewhere: from here on it is an unsaved trip.
+      if (res.status !== 404 || state.currentItineraryId !== id) return;
+      state.currentItineraryId = null;
+      updateCalendarControls();
+      saveSnapshot();
     }).catch(() => {});
   }
 
@@ -9586,10 +9599,7 @@ els.reviewSortFilter?.addEventListener('change', (e) => {
 });
 els.approveVisibleBtn?.addEventListener('click', () => applyVerdictToVisibleActivities(true));
 
-document.querySelectorAll('.save-progress-btn').forEach((btn) => btn.addEventListener('click', () => {
-  state.keptDraftId = null;
-  saveSnapshot();
-}));
+document.querySelectorAll('.save-progress-btn').forEach((btn) => btn.addEventListener('click', saveProgress));
 els.schedulingWizardBtn?.addEventListener('click', () => {
   openSchedulingWizard(state.schedulingPrefs, {
     onSave: (saved) => { saveSchedulingPrefs(saved); }
@@ -9941,6 +9951,7 @@ els.tripHealthBadge?.addEventListener('click', () => {
 });
 document.getElementById('checklistBtn')?.addEventListener('click', openChecklistModal);
 document.getElementById('checklistModalClose')?.addEventListener('click', closeChecklistModal);
+document.getElementById('checklistModalSave')?.addEventListener('click', saveProgress);
 document.getElementById('checklistModal')?.addEventListener('click', (e) => {
   if (e.target === document.getElementById('checklistModal')) closeChecklistModal();
 });
