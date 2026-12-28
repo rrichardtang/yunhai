@@ -12,8 +12,8 @@ const {
 } = require('../itineraryStore');
 
 // A booking set aside on a declined activity is the owner's business.
-const withoutBookings = (reviewed = {}) => Object.fromEntries(
-  Object.entries(reviewed).map(([id, { booking, ...review }]) => [id, review])
+const withoutBookings = (reviewed) => Object.fromEntries(
+  Object.entries(reviewed || {}).map(([id, review]) => [id, { ...review, booking: undefined }])
 );
 
 function toPublicItinerary(itinerary) {

@@ -141,6 +141,8 @@ Run it on prose, ALL CAPS headings, footers, dates and a missing value.
 
 ### C13 The fix covers every place with the same problem
 Search for the same pattern and rule, on both server and browser, and say what you searched for.
+When a record can now live in a second place, check every reader of the first one right after it moves, before any
+other view opens and tidies up.
 *Past:* the travel-day rule was wrong in trip health, Setup and hotels; the coordinate bug survived one
 review in `activities.js`, and its first fix brought back stale coordinates.
 

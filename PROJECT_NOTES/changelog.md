@@ -2359,4 +2359,4 @@ follows it, that Places hours never reach it, and that a named venue still gets 
   number, booked mark, price and notes. Undecided activities no longer show on the checklist or in Trip Health.
 - Regenerating a city keeps confirmed bookings, as its screen always said. Before, it replaced them.
 - `src/routes/itinerary.js`: shared links leave out bookings that are set aside.
-- 8 browser tests (`browser/declinedBookings.test.js`).
+- 12 browser tests (`browser/declinedBookings.test.js`).

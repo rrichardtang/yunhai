@@ -947,6 +947,7 @@ function setStep(n, { pushHistory = true } = {}) {
   const prev = state.step;
   state.step = n;
   if (n > state.maxStep) state.maxStep = n;
+  buildChecklistFromState(); // before drawing: a verdict changed on Review adds or removes bookings
   els.steps.forEach((el, i) => {
     el.classList.toggle('active', i + 1 === n);
     el.classList.toggle('reachable', i + 1 <= state.maxStep);
@@ -3748,8 +3749,8 @@ function activityBudgetUsd(act) {
 // card matches the checklist exactly, else the derived estimate.
 function activityCardCostUsd(act) {
   const item = bookingFor(act.id);
-  if (item && item.budgetUsd != null) return Number(item.budgetUsd);
-  return activityBudgetUsd(act);
+  const priceEdited = item?.budgetUsd != null && item.budgetUsd !== item.budgetUsdAuto;
+  return priceEdited ? Number(item.budgetUsd) : activityBudgetUsd(act);
 }
 
 function activityCostChipHtml(act) {
@@ -8183,7 +8184,7 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
 
 async function generateItinerary() {
   syncTripMetaFromInputs();
-  state.bookingChecklist = state.bookingChecklist.map(withScheduledTimes);
+  buildChecklistFromState();
   const approved = state.activities.filter((a) => state.reviewed[a.id]?.approved);
   const arranged = approved.map((a) => ({
     ...a,
@@ -8787,7 +8788,7 @@ function clearSnapshot() {
 
 function saveSnapshot() {
   syncTripMetaFromInputs();
-  state.bookingChecklist = state.bookingChecklist.map(withScheduledTimes);
+  buildChecklistFromState();
 
   const payload = {
     cities: state.cities,

@@ -57,13 +57,19 @@ async function assertBookingIsBack() {
   await page.locator('#checklistModalClose').click();
 }
 
-async function saveAndReopen() {
+async function save() {
   const saved = page.waitForResponse((response) => response.request().method() === 'PUT');
   await page.locator('#step2 .save-progress-btn').click();
   await saved;
+}
+
+async function saveAndReopen() {
+  await save();
   await page.close();
   await reopenAt('Review');
 }
+
+const sharedTrip = (id) => page.evaluate(async (tripId) => (await fetch(`/api/public/itinerary/${tripId}`)).text(), id);
 
 for (const [verdict, button] of [['declined', 'decline'], ['set back to undecided', 'approve']]) {
   for (const tripBudget of [null, 500]) {
@@ -97,14 +103,47 @@ test('approving, declining and approving again keeps an edit made in between', a
   assert.equal(await row().locator('[data-cl="referenceNum"]').inputValue(), 'REF-NEW');
 });
 
-test('a shared link does not carry the number of a declined booking', async () => {
+for (const button of ['decline', 'approve']) {
+  test(`a returning booking counts at once, before the checklist is opened (${button} first)`, async () => {
+    const id = await openAt('Review', parisTrip(CLASHING, BOOKED));
+    await reviewButton(button).click();
+    await goTo(page, 'Arrange');
+    await goTo(page, 'Review');
+    await reviewButton('approve').click();
+    await save();
+    assert.match(await sharedTrip(id), /REF-A/);
+    await goTo(page, 'Arrange');
+    assert.equal(await page.locator('#finalizeArrangeBtn').isEnabled(), true);
+  });
+}
+
+test('a shared link does not carry the number of a declined booking, even saved at once', async () => {
   const id = await openAt('Review', parisTrip(CLASHING, BOOKED));
   await reviewButton('decline').click();
-  await assertNotListed();
-  await saveAndReopen();
-  const shared = await page.evaluate(async (tripId) => (await fetch(`/api/public/itinerary/${tripId}`)).text(), id);
+  await save();
+  const shared = await sharedTrip(id);
   assert.match(shared, /Activity A/);
   assert.doesNotMatch(shared, /REF-A/);
+});
+
+test('a shared link opens when a review entry is empty', async () => {
+  const { id } = planner.saveTrip(parisTrip(CLASHING, { reviewed: { A: null, B: { approved: true } } }));
+  page = await planner.openPlanner(context);
+  assert.match(await sharedTrip(id), /Activity B/);
+});
+
+test('the price of a declined booking follows the number of travellers', async () => {
+  const [booked] = BOOKED.bookingChecklist.checklist;
+  await openAt('Review', parisTrip(CLASHING, { tripBudget: 900, bookingChecklist: { checklist: [{ ...booked, budgetUsd: 75 }] } }));
+  const price = (id) => page.locator(`#activitiesGrid [data-cost-chip="${id}"]`).first().innerText();
+  await reviewButton('decline').click();
+  const before = await price('B');
+  await goTo(page, 'Setup');
+  await page.locator('#numTravelers').fill('3');
+  await page.locator('#step1 .save-progress-btn').click();
+  await goTo(page, 'Review');
+  assert.notEqual(await price('B'), before);
+  assert.equal(await price('A'), await price('B'));
 });
 
 for (const [verdict, approved] of [['approved', true], ['undecided', null]]) {
