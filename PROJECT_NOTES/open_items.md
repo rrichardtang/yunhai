@@ -34,6 +34,23 @@ budget set this happens on the Decline click; otherwise at the next step change 
 **Description:** The real-click checks behind the recent `public/app.js` fixes are throwaway scripts.
 **Next action:** Turn them into Playwright tests in the repo that the push gate runs, before the data-loss fixes.
 
+## [2026-12-28] The checklist and the schedule disagree about a booked activity's times
+**Status:** Planned, after the browser tests
+**Description:** All older than this push. (1) Finalize reads the checklist's copy, so it undoes a resize or move
+of a booked activity once anything was typed in its row. (2) On a day shared by two cities, editing the row moves
+the activity to the first city (`syncChecklistDateTimeToPlacement` looks the day up by date alone). (3) Arrange is
+not redrawn when the checklist closes. (4) Dragging it off the board leaves its old date on the checklist.
+**Context:** A first attempt, `d7b5e8d`, was reverted: it capped ends past midnight at 23:59, which Finalize saved as
+a shorter activity, unlocked bookings after (2), read blank times as 09:00 and dropped typed ends.
+**Next action:** Redo it with the schedule as the only source, storing start plus minutes, and reacting only to the
+field that was edited. Test late-night ends, shared travel days, blank fields and every typing order.
+
+## [2026-12-28] Opening a trip keeps some of the last one
+**Status:** Planned, after the browser tests
+**Description:** Review filters, scheduling preferences, the unplaced list and locks survive opening another trip;
+resuming a draft also keeps the chat, and starting a new trip keeps budget and travellers. Older than this push.
+**Next action:** Reuse the `blankTrip()` part of `d7b5e8d`, which passed review.
+
 ## [2026-12-28] Un-approving an activity leaves it on the checklist
 **Status:** Deferred
 **Description:** `checklistFromState` drops declined activities only, so one switched back from approved to

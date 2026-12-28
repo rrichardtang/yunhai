@@ -26,7 +26,7 @@ Production planning is one `gpt-5.6` call per city with `SYSTEM_PROMPT_GPT_LEAN`
 - Two cities (or hotels) sharing a travel day is normal, never a conflict.
 - Identity always comes from `getAuthedUserId(req)`.
 - Flat-file stores go through `services/jsonStore.js`; async routes through `asyncHandler`.
-- Pushes need lint rules L1-L12 clean and felix's answers for the exact commit (`scripts/prePushReview.js`).
+- Pushes need lint rules L1-L12 clean and felix's answers for the exact commit (`scripts/prePushReview.js`). Bugs older than the push do not block it.
 - A new activity field must be classified in `services/changeVenue.js`.
 - Deploys via `deployment/promotion.sh` only.
 

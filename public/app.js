@@ -19,55 +19,49 @@ function sendDebug(scope, payload) {
  'planningOverlay', 'textareaExpandModal', 'confirmDialog', 'resumeTripsModal']
   .forEach((id) => overlayManager.register(id, () => document.getElementById(id)));
 
-// Every field that belongs to one trip. Opening or starting a trip resets exactly these, so a new field
-// goes here unless it should carry over from one trip to the next.
-function blankTrip() {
-  return {
-    maxStep: 1,
-    tripName: '',
-    tripBudget: null,
-    numTravelers: 1,
-    numChildren: 0,
-    cities: [],
-    travels: [],
-    activities: [],
-    reviewed: {},
-    days: [],
-    placements: {},
-    arrangedSignatures: {},
-    arrangeUnplaced: {},
-    arrangeCity: null,
-    lastFinalizeLocks: {},
-    lastPlannedFingerprint: null,
-    itinerary: null,
-    currentItineraryId: null,
-    attachmentsByItem: {},
-    commutes: {},
-    chatHistory: [],
-    chatLoading: false,
-    reviewFilters: { search: '', city: '', type: '', verdict: '', sort: '' },
-    reviewCardFlips: {},
-    tripHealth: null,
-    bookingChecklist: [],
-    bookingChecklistNotificationPrefs: {},
-    bookingChecklistIssueMeta: {}
-  };
-}
-
 const state = {
-  ...blankTrip(),
   step: 1,
+  maxStep: 1,
+  tripName: '',
+  tripBudget: null,
+  numTravelers: 1,
+  numChildren: 0,
+  cities: [],
+  travels: [],
+  activities: [],
+  reviewed: {},
+  approvedIds: [],
+  days: [],
+  placements: {},
+  itinerary: null,
+  currentItineraryId: null,
   savedItineraries: [],
+  attachmentsByItem: {},
+  commutes: {},
+  arrangeCity: null,
   chatSessionId: '',
+  chatHistory: [],
   chatOpen: false,
+  chatLoading: false,
   keys: { anthropicConfigured: false, unsplashConfigured: false, googleMapsConfigured: false },
   isPlanning: false,
   profilesStore: null,
   profile: null,
   learnedPrefs: null,
+  reviewFilters: {
+    search: '',
+    city: '',
+    type: '',
+    verdict: '',
+    sort: ''
+  },
+  reviewCardFlips: {},
   viewMode: 'planning',
   arrangeConfig: null,
+  arrangeUnplaced: {},
+  arrangedSignatures: {},
   arrangeUnplacedPanelOpen: false,
+  lastPlannedFingerprint: null,
   authReady: false,
   authUserId: '',
   authUserEmail: '',
@@ -75,6 +69,11 @@ const state = {
   calendarMetadataMode: 'compact',
   googleCalendarConnected: false,
   mapOverlaySelectedActivityId: null,
+  tripHealth: null,
+  bookingChecklist: [],
+  bookingChecklistNotificationPrefs: { emailSummary: false, reminderBeforeDeparture: false },
+  bookingChecklistIssueMeta: {},
+  lastFinalizeLocks: {},
   schedulingPrefs: null
 };
 window.state = state;
@@ -1138,7 +1137,6 @@ function checklistFromState() {
     const placement = state.placements[a.id];
     const day = placement ? state.days.find((d) => d.id === placement.dayId) : null;
     const time = day ? parseTimeTo24(placement.time || actPreferredTime(a) || typeToTime(a.type)) : '';
-    const endTime = day ? scheduledEndTime(a, placement) : '';
     const notes = String(state.reviewed[a.id]?.notes || '').trim();
     const representativeCost = (() => {
       const perPerson = representativeCostUsd(a);
@@ -1156,7 +1154,6 @@ function checklistFromState() {
       activityLocation: day ? (day.city || '') : (a.city || ''),
       activityDate: day ? (day.date || '') : '',
       activityTime: time || '',
-      activityEndTime: endTime,
       budgetUsd: activityEstimatedCost,
       budgetUsdAuto: activityEstimatedCost,
       notes
@@ -1176,10 +1173,8 @@ function checklistFromState() {
         bookingNotRequired: items[idx].bookingNotRequired ?? Boolean(state.reviewed[a.id]?.bookingNotRequired),
         name: item.name,
         activityLocation: items[idx].activityLocation || item.activityLocation,
-        dateTime: item.activityDate && `${item.activityDate}T${item.activityTime}`,
         activityDate: item.activityDate,
         activityTime: item.activityTime,
-        activityEndTime: item.activityEndTime,
         budgetUsd: userOverrode ? items[idx].budgetUsd : activityEstimatedCost,
         budgetUsdAuto: activityEstimatedCost,
         notes
@@ -1214,30 +1209,20 @@ function syncChecklistNotesToActivity(item = {}) {
   };
 }
 
-// Moving the start keeps the length; changing the end sets it, as in the time popup on Arrange.
 function syncChecklistDateTimeToPlacement(item = {}) {
   if (item.type !== 'activity' || !item.activityId) return;
-  const activity = state.activities.find((a) => a.id === item.activityId);
-  if (!activity) return;
-  const existing = state.placements[activity.id] || { dayId: null, time: null };
-  const matchingDay = item.activityDate ? state.days.find((d) => d.date === item.activityDate) : null;
-  const time = item.activityTime ? parseTimeTo24(item.activityTime) : existing.time;
-  const placement = { ...existing, dayId: matchingDay ? matchingDay.id : existing.dayId, time };
-  if (time !== existing.time) placement.endTime = null;
-  state.placements[activity.id] = placement;
-
-  const endTyped = time === existing.time && item.activityEndTime !== scheduledEndTime(activity, placement);
-  if (time && endTyped && minutesFromTime(item.activityEndTime) > minutesFromTime(time)) {
-    setActivityTimes(activity, time, item.activityEndTime);
-  }
-  item.activityEndTime = time ? scheduledEndTime(activity) : '';
-}
-
-function setActivityTimes(activity, time, endTime) {
-  const minutes = minutesFromTime(endTime) - minutesFromTime(time);
-  state.placements[activity.id] = { ...state.placements[activity.id], time, endTime };
-  activity.duration_hours = minutes / 60;
-  if (activity.timing) activity.timing.duration_minutes = minutes;
+  const activityId = String(item.activityId).trim();
+  if (!activityId) return;
+  const existing = state.placements[activityId] || { dayId: null, time: null };
+  const desiredDate = String(item.activityDate || '').slice(0, 10);
+  const desiredTime = parseTimeTo24(item.activityTime || '');
+  const matchingDay = desiredDate ? (state.days || []).find((d) => d.date === desiredDate) : null;
+  const nextTime = desiredTime || existing.time || null;
+  state.placements[activityId] = {
+    dayId: matchingDay ? matchingDay.id : existing.dayId,
+    time: nextTime,
+    endTime: nextTime === existing.time ? (existing.endTime ?? null) : null
+  };
 }
 
 function syncChecklistBookingRequirementToActivity(item = {}) {
@@ -1287,9 +1272,8 @@ function computeTripHealthLocal(checklist = buildChecklistFromState()) {
     if (!item.activityDate || !item.activityTime) return null;
     const startMin = toAbsMin(item.activityDate, item.activityTime);
     if (!Number.isFinite(startMin)) return null;
-    const endMin = item.activityEndTime ? toAbsMin(item.activityDate, item.activityEndTime) : 0;
     const dur = actDurationHours(state.activities.find((a) => a.id === item.activityId)) * 60;
-    return [{ startMin, endMin: endMin > startMin ? endMin : startMin + dur }];
+    return [{ startMin, endMin: startMin + dur }];
   }
 
   function getItemDateRange(item) {
@@ -2028,8 +2012,6 @@ function syncItemFromExpanded(el, id) {
   syncChecklistNotesToActivity(item);
   syncChecklistDateTimeToPlacement(item);
   syncChecklistBookingRequirementToActivity(item);
-  const endInput = itemEl.querySelector('[data-cl="activityEndTime"]');
-  if (item.activityId && endInput !== document.activeElement) endInput.value = item.activityEndTime;
 
   renderBudgetTracker();
   scheduleChecklistAutosave();
@@ -4120,7 +4102,6 @@ function onConfirmSelections() {
     if (budgetOptState.choiceIsRefined.get(a.id) && budgetOptState.refinements.has(a.id)) {
       const idx = state.activities.findIndex((x) => x.id === a.id);
       if (idx !== -1) state.activities[idx] = budgetOptState.refinements.get(a.id);
-      delete state.placements[a.id]?.endTime;
       swappedIds.add(a.id);
     }
   });
@@ -4996,6 +4977,7 @@ function openTimeEditPopup(activityId, anchorEl) {
   const placement = state.placements[activityId] || {};
   const range = getPlacementTimeRange(item, placement);
   const startTime = timeFromMinutes(range.startMinutes);
+  const durHours = actDurationHours(item);
   const endTime = timeFromMinutes(range.endMinutes);
 
   const rect = anchorEl.getBoundingClientRect();
@@ -5039,7 +5021,16 @@ function openTimeEditPopup(activityId, anchorEl) {
       showErrorBanner('End time must be after start time');
       return;
     }
-    setActivityTimes(item, newStart, newEnd);
+    const newDurHours = (eMin - sMin) / 60;
+    state.placements[activityId] = {
+      ...(state.placements[activityId] || {}),
+      time: newStart,
+      endTime: newEnd
+    };
+    if (Math.abs(newDurHours - durHours) > 0.01) {
+      item.duration_hours = newDurHours;
+      if (item.timing) item.timing.duration_minutes = eMin - sMin;
+    }
     closeTimeEditPopup();
     renderArrange();
     const editedDayId = state.placements[activityId]?.dayId;
@@ -5319,10 +5310,6 @@ function getPlacementTimeRange(activity, placementOverride = null) {
     startMinutes,
     endMinutes: startMinutes + durationMinutes
   };
-}
-
-function scheduledEndTime(activity, placement) {
-  return timeFromMinutes(getPlacementTimeRange(activity, placement).endMinutes);
 }
 
 const HOTEL_CHECKIN_MIN = 30;
@@ -6123,25 +6110,38 @@ function openFinalizeModal() {
     .filter((d) => cityMatches(d.city, activeCity))
     .sort((a, b) => new Date(a.date) - new Date(b.date));
 
-  // Mutable while the dialog is open. Bookings start out locked at their scheduled time.
-  const modalState = approved.map((activity) => {
+  // Build initial lockedSet from timing.fixed + verified checklist
+  const lockedSet = [];
+  for (const activity of approved) {
     const fixed = activity.timing?.fixed;
     if (fixed?.date && fixed?.time) {
-      return { activity, date: fixed.date, time: fixed.time, endTime: scheduledEndTime(activity, { time: fixed.time }), sourceKind: 'fixed', checked: true, expanded: false };
+      lockedSet.push({ activity, date: fixed.date, time: fixed.time, sourceKind: 'fixed', checked: true });
+      continue;
     }
-    const booked = isConfirmedBooking(activity.id);
-    const placement = state.placements[activity.id];
-    const day = activeDays.find((d) => d.id === placement?.dayId);
-    return {
-      activity,
-      date: (day || activeDays[0])?.date || '',
-      time: timeFromMinutes(getPlacementTimeRange(activity, placement).startMinutes),
-      endTime: scheduledEndTime(activity, placement),
-      sourceKind: booked ? 'verified' : 'none',
-      checked: booked && Boolean(day),
-      expanded: false
-    };
-  });
+    const item = (state.bookingChecklist || []).find(
+      (c) => c.type === 'activity' && c.verified && String(c.activityId) === String(activity.id)
+    );
+    if (item?.activityDate && item?.activityTime) {
+      const endOverride = item.activityEndTime ? parseTimeTo24(item.activityEndTime) : '';
+      lockedSet.push({ activity, date: item.activityDate, time: parseTimeTo24(item.activityTime), endOverride, sourceKind: 'verified', checked: true });
+    } else {
+      const placement = state.placements[activity.id];
+      const day = placement?.dayId ? state.days.find((d) => d.id === placement.dayId) : activeDays[0];
+      lockedSet.push({ activity, date: day?.date || activeDays[0]?.date || '', time: parseTimeTo24(placement?.time || actPreferredTime(activity) || typeToTime(activity.type)), sourceKind: item ? 'verified' : 'none', checked: false });
+    }
+  }
+
+  function deriveEndTime(entry) {
+    if (entry.endOverride) return entry.endOverride;
+    const durMins = entry.activity.timing?.duration_minutes || actDurationHours(entry.activity) * 60 || 60;
+    const totalMins = minutesFromTime(entry.time) + durMins;
+    const h = Math.floor(totalMins / 60) % 24;
+    const m = totalMins % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  // State for the modal (mutable during interaction)
+  const modalState = lockedSet.map((e) => ({ ...e, endTime: deriveEndTime(e), expanded: false }));
 
   function renderRows() {
     const byDate = {};
@@ -6241,10 +6241,6 @@ function openFinalizeModal() {
 
   async function onConfirm() {
     const checked = modalState.filter((e) => e.checked);
-    if (checked.some((e) => minutesFromTime(e.endTime) <= minutesFromTime(e.time))) {
-      showErrorBanner('End time must be after start time');
-      return;
-    }
     // Persist inline time edits back to state
     for (const entry of checked) {
       if (entry.sourceKind === 'fixed') {
@@ -6254,8 +6250,16 @@ function openFinalizeModal() {
           reason: entry.activity.timing.fixed?.reason || ''
         };
         state.activities = state.activities.map((a) => (a.id === entry.activity.id ? entry.activity : a));
-      } else {
-        setActivityTimes(state.activities.find((a) => a.id === entry.activity.id), entry.time, entry.endTime);
+      } else if (entry.sourceKind === 'verified') {
+        const item = (state.bookingChecklist || []).find(
+          (c) => c.type === 'activity' && String(c.activityId) === String(entry.activity.id)
+        );
+        if (item) {
+          item.activityDate = entry.date;
+          item.activityTime = entry.time;
+          item.activityEndTime = entry.endTime;
+          syncChecklistDateTimeToPlacement(item);
+        }
       }
     }
     saveSnapshot();
@@ -7807,7 +7811,6 @@ async function fetchSavedItineraries() {
 }
 
 function hydrateLoadedItinerary(itinerary) {
-  clearTrip();
   state.itinerary = itinerary;
   state.currentItineraryId = itinerary.id || null;
   state.tripName = itinerary.tripName || '';
@@ -7835,7 +7838,9 @@ function hydrateLoadedItinerary(itinerary) {
   state.placements = itinerary.placements || {};
   state.arrangedSignatures = itinerary.arrangedSignatures || {};
   state.commutes = normalizeCommuteStateMap(itinerary.commutes || {});
-  if (itinerary.schedulingPrefs) saveSchedulingPrefs(itinerary.schedulingPrefs);
+  state.schedulingPrefs = itinerary.schedulingPrefs
+    ? saveSchedulingPrefs(itinerary.schedulingPrefs)
+    : loadSchedulingPrefs();
   hydrateTravelIntoCities();
   renderCities();
   state.lastPlannedFingerprint = step1Fingerprint();
@@ -8709,7 +8714,6 @@ function saveSnapshot() {
     bookingChecklist: state.bookingChecklist,
     bookingChecklistNotificationPrefs: state.bookingChecklistNotificationPrefs,
     bookingChecklistIssueMeta: state.bookingChecklistIssueMeta,
-    schedulingPrefs: state.schedulingPrefs,
     currentItineraryId: state.currentItineraryId || null
   };
   persist.saveJson(SNAPSHOT_KEY, payload);
@@ -8751,32 +8755,45 @@ function saveSnapshot() {
 
 }
 
-function clearTrip() {
-  Object.assign(state, blankTrip());
+function resetToFresh() {
+  state.step = 1;
+  state.maxStep = 1;
+  state.tripName = '';
+  state.cities = [];
+  state.travels = [];
+  state.activities = [];
+  state.reviewed = {};
+  state.days = [];
+  state.placements = {};
+  state.arrangedSignatures = {};
+  state.itinerary = null;
+  state.currentItineraryId = null;
+  state.commutes = {};
+  state.arrangeCity = null;
+  state.chatHistory = [];
+  state.chatLoading = false;
+  state.reviewFilters = { search: '', city: '', type: '', verdict: '', sort: '' };
+  state.bookingChecklist = [];
+  state.tripHealth = null;
+  state.bookingChecklistIssueMeta = {};
   clearSchedulingPrefs();
 
   els.tripName.value = '';
-  if (els.tripBudget) els.tripBudget.value = '';
-  if (els.numTravelers) els.numTravelers.value = 1;
-  if (els.numChildren) els.numChildren.value = 0;
-  [els.reviewSearch, els.reviewCityFilter, els.reviewTypeFilter, els.reviewVerdictFilter, els.reviewSortFilter]
-    .forEach((filter) => { if (filter) filter.value = ''; });
-  renderChatMessages();
-}
-
-function resetToFresh() {
-  clearTrip();
-  state.step = 1;
+  if (els.reviewSearch) els.reviewSearch.value = '';
+  if (els.reviewCityFilter) els.reviewCityFilter.value = '';
+  if (els.reviewTypeFilter) els.reviewTypeFilter.value = '';
+  if (els.reviewVerdictFilter) els.reviewVerdictFilter.value = '';
+  if (els.reviewSortFilter) els.reviewSortFilter.value = '';
   renderCities();
   addCityRow();
   renderActivities();
   clearItineraryColumns();
   updateCalendarControls();
+  renderChatMessages();
   setStep(1);
 }
 
 function hydrateFromSnapshot(snapshot) {
-  clearTrip();
   state.tripName = snapshot.tripName || '';
   state.cities = (snapshot.cities || []).map(normalizeCityData);
   state.travels = Array.isArray(snapshot.travels) ? snapshot.travels.slice(0, 1).map(normalizeTravelEntry) : [];
@@ -8801,7 +8818,6 @@ function hydrateFromSnapshot(snapshot) {
     : [];
   state.bookingChecklistNotificationPrefs = snapshot.bookingChecklistNotificationPrefs || {};
   state.bookingChecklistIssueMeta = snapshot.bookingChecklistIssueMeta || {};
-  if (snapshot.schedulingPrefs) saveSchedulingPrefs(snapshot.schedulingPrefs);
 
   els.tripName.value = state.tripName;
   if (els.tripBudget) els.tripBudget.value = state.tripBudget ?? '';
@@ -8894,10 +8910,8 @@ function bindTripRows(listEl, trips) {
   if (resumeBtn) {
     resumeBtn.addEventListener('click', () => {
       const snapshot = getSnapshot();
-      if (snapshot) {
-        hydrateFromSnapshot(snapshot);
-        restoreChatHistory();
-      } else renderMyTrips();
+      if (snapshot) hydrateFromSnapshot(snapshot);
+      else renderMyTrips();
       closeResumeTripsPopup();
     });
   }

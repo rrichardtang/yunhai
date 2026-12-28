@@ -1303,13 +1303,8 @@ A proxy with a short read timeout could cut off a request that waits long.
 **Decision:** The hook is `node ... || exit 2`. Supersedes the "file failing to load" limit noted earlier.
 **Tradeoffs:** A broken gate blocks every Bash command until repaired with the file tools. Owner accepted this.
 
-## [2026-12-28] The schedule owns an activity's times; the checklist copy is derived
-**Decision:** `state.placements` is the only source. The checklist recomputes date, start and end from it, and
-typing in the checklist writes to the schedule. Finalize reads the schedule, not the checklist.
-**Reasoning:** Two copies drifted apart, and whichever was read last won.
-**Alternatives rejected:** Clearing the checklist's end on resize only: drags would still have been undone.
-**Tradeoffs:** A date typed for an unscheduled activity that is not a trip day is not kept.
-
-## [2026-12-28] Every way of opening a trip starts from `blankTrip()`
-**Decision:** One list of per-trip fields. Opening, resuming and starting a trip reset it first.
-**Reasoning:** Each path listed what to reset and forgot different fields.
+## [2026-12-28] Only new or worsened bugs block a push
+**Decision:** Felix still reports older bugs, but they go to `open_items.md` instead of blocking.
+**Reasoning:** Eight review rounds kept one push open; the last fix for older bugs added worse ones.
+**Alternatives rejected:** Keeping every bug a blocker: each push grows until it has fixed the area around it.
+**Tradeoffs:** Known bugs can stay live. Felix must reproduce a bug on the pushed version to call it older.

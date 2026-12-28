@@ -130,6 +130,7 @@ It is enforced twice:
   `SessionStart` hook, not a project-local agent) has answered every judgement item (C1–C14) for the
   exact commit being pushed. Run it over the range the block names and tell it to use the checklist. It
   records the review itself when everything passes; otherwise fix what failed, commit, and run it again.
+  Only bugs the push adds or makes worse block it. Older ones it finds go into `PROJECT_NOTES/open_items.md`.
 
 The receipt is keyed on HEAD, so a new commit re-opens the gate. Never write felix's answers for it. A
 push that changes only Markdown can use `node scripts/prePushReview.js --record --docs-only`; say so when

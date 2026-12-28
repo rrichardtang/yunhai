@@ -2328,13 +2328,9 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 ## [2026-12-28] Resizing a card on Arrange sticks; two lint rules
 - `public/app.js`: a leftover page-wide `mouseup` listener ended every resize before it saved. Auto-arranged
   cards went back to their old length on the next redraw, and Trip Health missed the change.
-- An activity's end time now comes from the schedule everywhere. Finalize no longer undoes a resize or move of
-  a booked activity, and refuses an end before the start. An end typed in the checklist now changes the
-  schedule and Trip Health. Dragging a booked activity off the board clears its old date.
-- Opening, resuming or starting a trip begins from `blankTrip()`. Before, 8 to 12 fields of the previous trip
-  could stay: Review filters, scheduling preferences, chat, budget, travellers, unplaced list. A draft now
-  keeps its own scheduling preferences and chat.
+- Opening a saved trip that has no stored cities or travel no longer shows the previous trip's.
 - `scripts/checkPractices.js`: L11 (page-wide drag listeners that cannot be removed) and L12 (opening a trip
   with the previous trip's value as fallback). Both flag the previous version. C9 now asks for real gestures.
-- Checked in Chromium with fake sign-in: 66 steps with real clicks, drags and typing across Review, the
-  budget optimizer, Arrange, Finalize, the checklist and opening trips.
+- Checked in Chromium with fake sign-in: 36 steps with real clicks, drags and typing across Review, the
+  budget optimizer, Arrange, Finalize and the checklist.
+- Push gate: bugs older than the push no longer block it; felix reports them for `open_items.md`.
