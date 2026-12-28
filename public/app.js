@@ -5380,7 +5380,7 @@ function repairOlderSchedule() {
     if (day && !cityMatches(day.city, activity.city)) placement.dayId = ownDayOn(activity, day.date)?.id || day.id;
 
     const item = state.bookingChecklist.find((x) => x.activityId === activity.id);
-    const minutes = item && item.activityEndTime !== placement.endTime ? olderChecklistMinutes(item, day ? '' : placement.time) : 0;
+    const minutes = item && item.activityEndTime !== placement.endTime ? olderChecklistMinutes(item, placement.time) : 0;
     if (minutes > scheduledMinutes(activity)) {
       scheduleActivity(activity, { dayId: placement.dayId ?? null, time: placement.time ?? null }, minutes);
     }
@@ -5388,9 +5388,10 @@ function repairOlderSchedule() {
 }
 
 // `dateTime` holds the start the row showed together with this end; moving the activity later changed neither.
-// A row filled in without a date has no `dateTime`.
-function olderChecklistMinutes({ dateTime, activityEndTime }, undatedStart) {
-  const start = extractTimeFromDateTime(dateTime) || undatedStart;
+// A row filled in without a date or start has none, so it falls back to the start the older checklist showed.
+// Only rows edited by hand have a `city`.
+function olderChecklistMinutes({ dateTime, city, activityTime, activityEndTime }, scheduledStart) {
+  const start = extractTimeFromDateTime(dateTime) || (city && (activityTime || scheduledStart));
   // From 06:00 on it is not a late night but left over from an earlier start.
   const plausible = activityEndTime > start || activityEndTime < '06:00';
   return plausible ? minutesBetween(start, activityEndTime) : 0;

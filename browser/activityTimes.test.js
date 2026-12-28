@@ -24,7 +24,7 @@ afterEach(async () => {
   assert.deepEqual(planner.pageErrors, []);
 });
 
-// A checklist row as the planner saves it: `dateTime` repeats the day and start.
+// A checklist row as the planner saves it once edited: `dateTime` repeats the day and start, `city` the place.
 const booking = (id, { activityDate, activityTime, ...overrides } = {}) => ({
   bookingChecklist: {
     checklist: [{
@@ -36,6 +36,7 @@ const booking = (id, { activityDate, activityTime, ...overrides } = {}) => ({
       activityDate,
       activityTime,
       dateTime: activityDate && `${activityDate}T${activityTime}`,
+      city: 'Paris',
       ...overrides
     }]
   }
@@ -172,16 +173,18 @@ test('a booking an older version moved to the other city on a shared day comes b
 });
 
 test('opening a trip from an older version keeps the longer time of an activity', async () => {
-  for (const { start, rowStart = start, typedEnd, minutes = 60, verified = true, shown } of [
+  for (const { start, rowStart = start, typedEnd, minutes = 60, verified = true, dateTime = `2027-05-02T${rowStart}`, shown } of [
     { start: '10:00', typedEnd: '13:30', shown: '10:00 AM – 1:30 PM' },
     { start: '10:00', typedEnd: '13:30', verified: false, shown: '10:00 AM – 1:30 PM' },
     { start: '10:00', typedEnd: '11:00', minutes: 120, shown: '10:00 AM – 12:00 PM' },
     { start: '22:00', typedEnd: '01:00', shown: '10:00 PM – 1:00 AM' },
     { start: '23:00', typedEnd: '11:00', shown: '11:00 PM – 12:00 AM' }, // moved from 10:00, so the end is a leftover
     { start: '12:00', rowStart: '15:00', typedEnd: '16:00', shown: '12:00 PM – 1:00 PM' }, // dragged after the row was edited
-    { start: '12:00', rowStart: '15:00', typedEnd: '18:00', shown: '12:00 PM – 3:00 PM' }
+    { start: '12:00', rowStart: '15:00', typedEnd: '18:00', shown: '12:00 PM – 3:00 PM' },
+    { start: '14:00', typedEnd: '17:00', dateTime: '', shown: '2:00 PM – 5:00 PM' }, // typed without a date, then dragged onto a day
+    { start: '09:00', typedEnd: '12:00', dateTime: '2027-05-02', shown: '9:00 AM – 12:00 PM' } // typed without a start
   ]) {
-    const trip = parisTrip({ A: { time: start, endTime: null } }, booking('A', { verified, activityDate: '2027-05-02', activityTime: start, activityEndTime: typedEnd, dateTime: `2027-05-02T${rowStart}` }));
+    const trip = parisTrip({ A: { time: start, endTime: null } }, booking('A', { verified, activityDate: '2027-05-02', activityTime: start, activityEndTime: typedEnd, dateTime }));
     trip.activities[0].timing.duration_minutes = minutes;
     await openAt('Arrange', trip);
     await shows('A', 1, shown);

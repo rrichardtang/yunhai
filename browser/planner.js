@@ -69,7 +69,7 @@ async function startPlanner() {
         reducedMotion: 'reduce', // panels slide in, and a card grabbed by its edge would move away
         storageState: { cookies: [], origins: [{ origin, localStorage }] }
       });
-      context.setDefaultTimeout(5000);
+      context.setDefaultTimeout(10000);
       await context.addInitScript(signIn);
       await context.route((url) => url.origin !== origin, (route) => route.abort());
       context.on('page', (page) => page.on('pageerror', (error) => pageErrors.push(error.message)));

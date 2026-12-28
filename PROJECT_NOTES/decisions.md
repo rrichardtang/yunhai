@@ -1326,4 +1326,7 @@ which loses an edit when the page closes first.
 **Tradeoffs:** An end earlier than the start counts as after midnight only from 18:00 and for up to 12 hours. Older
 trips cannot show whether a longer checklist time was typed or left over, so an activity keeps the longer of the two. The
 checklist's length is taken from the start saved with that end (`dateTime`), wherever the activity was moved later.
+Accepted limits, only for trips from older versions, where the saved data does not hold the answer: times typed without
+a date are measured from where the activity was then dropped; an activity whose times were edited in the old Finalize
+and which was dragged after a reload can open hours too long (one case: 1 hour became 5). Resizing it fixes it for good.
 A date outside the trip, which older versions let users type for an unscheduled activity, is not kept.
