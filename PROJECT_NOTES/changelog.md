@@ -2361,3 +2361,10 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `src/routes/itinerary.js`: shared links leave out bookings that are set aside. Owners opening their own link now get
   the full trip in the same view, so saving there cannot put the reduced copy over it.
 - 15 browser tests (`browser/declinedBookings.test.js`).
+
+## [2026-12-28] The unsaved draft is never replaced without asking
+- `public/app.js`: drafts carry a `draftId`. Editing, regenerating or finishing any other trip leaves the stored draft alone.
+  Saving an unfinished new trip while another draft is stored asks first and names the draft.
+- Deleting the draft no longer closes a saved trip that is open.
+- Review: Next opens as soon as one activity is approved. It stayed disabled until something else redrew the page.
+- 9 browser tests (`browser/drafts.test.js`, `browser/tripHealth.test.js`).

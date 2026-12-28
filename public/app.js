@@ -35,6 +35,9 @@ const state = {
   placements: {},
   itinerary: null,
   currentItineraryId: null,
+  draftId: null,
+  replaceableDraftId: null,
+  keptDraftId: null,
   savedItineraries: [],
   attachmentsByItem: {},
   commutes: {},
@@ -3615,6 +3618,7 @@ function activityDensityFill(count) {
 
 function renderBudgetTracker() {
   refreshTripHealth();
+  updateReviewNav();
   const existing = document.getElementById('budgetTracker');
   const hasBudget = state.tripBudget > 0;
   const approved = state.activities.filter((a) => state.reviewed[a.id]?.approved === true);
@@ -4186,7 +4190,6 @@ function replaceActivityInState(oldId, newActivity) {
 }
 
 function renderActivities() {
-  updateReviewNav();
   populateReviewCityFilter();
   populateReviewTypeFilter();
   destroyMiniMaps();
@@ -7902,6 +7905,7 @@ async function fetchSavedItineraries() {
 }
 
 function hydrateLoadedItinerary(itinerary) {
+  state.draftId = null;
   state.itinerary = itinerary;
   state.currentItineraryId = itinerary.id || null;
   state.tripName = itinerary.tripName || '';
@@ -8030,7 +8034,7 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
     throw new Error(msg);
   }
 
-  clearSnapshot();
+  if (!otherDraft()) clearSnapshot();
   if (regenSet) {
     const lockedIds = new Set(Object.values(lockedByCity).flat().map((a) => a.id));
     const removedIds = new Set(
@@ -8255,7 +8259,7 @@ async function generateItinerary() {
   }
   updateCalendarControls();
   renderItinerary();
-  clearSnapshot();
+  if (!otherDraft()) clearSnapshot();
   await fetchSavedItineraries();
   renderMyTrips();
   setStep(4);
@@ -8603,6 +8607,34 @@ function getSnapshot() {
   return persist.loadJson(SNAPSHOT_KEY, null);
 }
 
+// The stored unsaved trip, if any. The same storage can hold a copy of a saved trip, which nobody would miss.
+function getDraft() {
+  const snapshot = getSnapshot();
+  const isSavedTrip = state.savedItineraries.some((item) => item.id === snapshot?.currentItineraryId);
+  return isSavedTrip ? null : snapshot;
+}
+
+// Drafts stored before they had an id share this one; only one can exist.
+const draftIdOf = (draft) => draft.draftId || 'without-id';
+
+// A stored draft that is not the open trip, unless the user agreed to replace it.
+function otherDraft() {
+  const draft = getDraft();
+  const mayReplace = draft && [state.draftId, state.replaceableDraftId].includes(draftIdOf(draft));
+  return mayReplace ? null : draft;
+}
+
+async function askToReplaceDraft(draft) {
+  if (state.keptDraftId === draftIdOf(draft) || document.getElementById('confirmDialog')) return;
+  const replace = await showConfirmDialog(
+    'Replace your unsaved draft?',
+    `Only one unfinished trip can be kept, so saving this one replaces "${draft.tripName || 'Untitled Trip'}". To keep both, cancel and take this trip to Finalize, which saves it to My Trips.`,
+    'Replace'
+  );
+  state[replace ? 'replaceableDraftId' : 'keptDraftId'] = draftIdOf(draft);
+  if (replace) saveSnapshot();
+}
+
 function showRegenerateConfirmDialog(changedCities) {
   return new Promise((resolve) => {
     const existing = document.getElementById('regenerateConfirmDialog');
@@ -8791,6 +8823,7 @@ function clearSnapshot() {
 
 function saveSnapshot() {
   syncTripMetaFromInputs();
+  state.draftId ||= uid();
   buildChecklistFromState();
 
   const payload = {
@@ -8811,10 +8844,16 @@ function saveSnapshot() {
     bookingChecklist: state.bookingChecklist,
     bookingChecklistNotificationPrefs: state.bookingChecklistNotificationPrefs,
     bookingChecklistIssueMeta: state.bookingChecklistIssueMeta,
+    draftId: state.draftId,
     currentItineraryId: state.currentItineraryId || null
   };
-  persist.saveJson(SNAPSHOT_KEY, payload);
-  syncToServer('snapshot', payload);
+  const draft = otherDraft();
+  if (!draft) {
+    persist.saveJson(SNAPSHOT_KEY, payload);
+    syncToServer('snapshot', payload);
+  } else if (!state.currentItineraryId) {
+    askToReplaceDraft(draft);
+  }
   const savedTrip = state.savedItineraries.find((item) => item.id === state.currentItineraryId);
   if (savedTrip) {
     savedTrip.tripName = state.tripName;
@@ -8853,6 +8892,7 @@ function saveSnapshot() {
 }
 
 function resetToFresh() {
+  state.draftId = null;
   state.step = 1;
   state.maxStep = 1;
   state.tripName = '';
@@ -8891,6 +8931,7 @@ function resetToFresh() {
 }
 
 function hydrateFromSnapshot(snapshot) {
+  state.draftId = draftIdOf(snapshot);
   state.tripName = snapshot.tripName || '';
   state.cities = (snapshot.cities || []).map(normalizeCityData);
   state.travels = Array.isArray(snapshot.travels) ? snapshot.travels.slice(0, 1).map(normalizeTravelEntry) : [];
@@ -8936,19 +8977,15 @@ function hydrateFromSnapshot(snapshot) {
 }
 
 function collectMyTrips() {
-  const snapshot = getSnapshot();
+  const draft = getDraft();
   const trips = [];
 
-  if (snapshot) {
-    const snapshotMatchesSaved = snapshot.currentItineraryId &&
-      state.savedItineraries.some((item) => item.id === snapshot.currentItineraryId);
-    if (!snapshotMatchesSaved) {
-      trips.push({
-        type: 'draft',
-        tripName: snapshot.tripName || 'Untitled Trip',
-        detail: `In-progress draft · Step ${snapshot.currentStep || 3}`
-      });
-    }
+  if (draft) {
+    trips.push({
+      type: 'draft',
+      tripName: draft.tripName || 'Untitled Trip',
+      detail: `In-progress draft · Step ${draft.currentStep || 3}`
+    });
   }
 
   state.savedItineraries.forEach((item) => {
@@ -9019,9 +9056,12 @@ function bindTripRows(listEl, trips) {
     deleteDraftBtn.addEventListener('click', async () => {
       const confirmed = await showConfirmDialog('Delete draft?', 'Your in-progress draft will be permanently deleted.', 'Delete');
       if (!confirmed) return;
+      const draftIsOpen = !otherDraft();
       clearSnapshot();
-      resetChatSession();
-      resetToFresh();
+      if (draftIsOpen) {
+        resetChatSession();
+        resetToFresh();
+      }
       closeResumeTripsPopup();
     });
   }
@@ -9546,7 +9586,10 @@ els.reviewSortFilter?.addEventListener('change', (e) => {
 });
 els.approveVisibleBtn?.addEventListener('click', () => applyVerdictToVisibleActivities(true));
 
-document.querySelectorAll('.save-progress-btn').forEach((btn) => btn.addEventListener('click', saveSnapshot));
+document.querySelectorAll('.save-progress-btn').forEach((btn) => btn.addEventListener('click', () => {
+  state.keptDraftId = null;
+  saveSnapshot();
+}));
 els.schedulingWizardBtn?.addEventListener('click', () => {
   openSchedulingWizard(state.schedulingPrefs, {
     onSave: (saved) => { saveSchedulingPrefs(saved); }

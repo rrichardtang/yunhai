@@ -30,12 +30,6 @@ resuming a draft also keeps the chat and attachments, and starting a new trip ke
 trip while already on Finalize draws its open bookings from the list as saved, before it is brought up to date. Older than this push.
 **Next action:** Reuse the `blankTrip()` part of `d7b5e8d`, which passed review.
 
-## [2026-12-26] Editing a saved trip silently replaces an unsaved draft
-**Status:** Pending input
-**Description:** Only one draft is stored (`travelplanner_snapshot`), so opening a saved trip and saving any
-change to it overwrites an unsaved draft for good.
-**Next action:** Owner to approve a warning before the overwrite, or a separate slot for drafts.
-
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes

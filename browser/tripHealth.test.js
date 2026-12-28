@@ -127,3 +127,16 @@ test('the popover lists every issue', async () => {
   await openAt('Arrange', parisTrip({ A: { time: '10:00' }, B: { time: '10:00' }, C: { time: '10:00' } }));
   assert.equal(await page.locator('#tripHealthPopoverIssues li').count(), 3);
 });
+
+test('Next opens once one activity is approved, and closes when none is', async () => {
+  planner.saveTrip(parisTrip(APART, { reviewed: {} }));
+  page = await planner.openPlanner(context);
+  await openTrip(page, 'Paris');
+  await goTo(page, 'Review');
+  const next = page.locator('#continueArrangeBtn');
+  assert.equal(await next.isEnabled(), false);
+  await reviewCard('A').locator('.approve').click();
+  assert.equal(await next.isEnabled(), true);
+  await reviewCard('A').locator('.decline').click();
+  assert.equal(await next.isEnabled(), false);
+});

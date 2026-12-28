@@ -1338,3 +1338,10 @@ and returns on approval. Shared links leave it out.
 **Reasoning:** `reviewed` is already saved with trips and drafts, so no reader of the checklist had to change.
 **Alternatives rejected:** Keeping hidden rows in the checklist: about ten readers would each need a filter.
 **Tradeoffs:** Replacing a declined activity still discards its booking, since the activity itself is gone.
+
+## [2026-12-28] Ask before replacing a draft, only when a new trip would take its place
+**Decision:** One draft is stored. A saved trip already saves to the account, so it never touches a draft that is not its own.
+**Reasoning:** Warning on every edit of a saved trip would ask about something that need not happen.
+**Alternatives rejected:** Several drafts: a new list, storage format and sync for a rare case.
+**Tradeoffs:** After Cancel, an unfinished new trip is not stored until Save is clicked again. While another draft is stored,
+edits to a saved trip have no local copy if the server cannot be reached.
