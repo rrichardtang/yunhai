@@ -1302,3 +1302,14 @@ A proxy with a short read timeout could cut off a request that waits long.
 ## [2026-12-25] A push gate that cannot start blocks
 **Decision:** The hook is `node ... || exit 2`. Supersedes the "file failing to load" limit noted earlier.
 **Tradeoffs:** A broken gate blocks every Bash command until repaired with the file tools. Owner accepted this.
+
+## [2026-12-28] The schedule owns an activity's times; the checklist copy is derived
+**Decision:** `state.placements` is the only source. The checklist recomputes date, start and end from it, and
+typing in the checklist writes to the schedule. Finalize reads the schedule, not the checklist.
+**Reasoning:** Two copies drifted apart, and whichever was read last won.
+**Alternatives rejected:** Clearing the checklist's end on resize only: drags would still have been undone.
+**Tradeoffs:** A date typed for an unscheduled activity that is not a trip day is not kept.
+
+## [2026-12-28] Every way of opening a trip starts from `blankTrip()`
+**Decision:** One list of per-trip fields. Opening, resuming and starting a trip reset it first.
+**Reasoning:** Each path listed what to reset and forgot different fields.

@@ -50,8 +50,7 @@ change to it overwrites an unsaved draft for good.
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes
 (`getCachedPrompt` key). A client disconnect does not cancel `/api/plan`. Deleting an itinerary
-leaves its attachments on disk. `resetToFresh` leaves the previous trip's budget and traveller
-inputs. `_syncedAt` is never set, so server profiles always win at sign-in. A city that fails
+leaves its attachments on disk. `_syncedAt` is never set, so server profiles always win at sign-in. A city that fails
 *during* a regeneration stream still loses its old activities, and the retry offer does not survive
 a reload. The three `landing-demo-*.js` controllers share about 45 identical lines each.
 **Context:** Codebase review, changelog [2026-12-25].

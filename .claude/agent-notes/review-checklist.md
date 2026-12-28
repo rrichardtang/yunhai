@@ -96,11 +96,16 @@ then missed.
 
 ### C8 Times come from the schedule and stay valid
 Use the placed start and end before any default duration. Minutes are whole. Check daylight saving,
-and a server in another timezone.
-*Past:* the final step ignored the scheduled end; end times came out as fractional minutes.
+and a server in another timezone. When a day, start or end is held in two places, one is derived from the
+other on every read: edit each one, then look at the other. An activity's times live in `state.placements`;
+the checklist's copy is derived.
+*Past:* the final step ignored the scheduled end; end times came out as fractional minutes; Finalize read
+the checklist's old copy and undid a resize or move of a booked activity.
 
 ### C9 Opening one record leaves nothing of the last
-Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`.
+Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`, and for
+fields nobody sets at all: a new per-trip field belongs in `blankTrip()`, which every way of opening a trip
+starts from. To check, fill every field, open another trip, and compare all of `state` with a fresh page.
 Anything on screen that shows stored state is redrawn where that state changes, not at each caller.
 List every view built from the same markup, popups included. Drawing a view never changes stored data.
 Prove it by doing what the user does, such as the real click, drag or resize, not by calling the render
@@ -109,7 +114,8 @@ function it should lead to.
 stayed open, describing a deleted trip, once its only close button was removed; a draft's
 row opened another trip that had since been saved over it, first in a panel, then in a popup; showing
 Trip Health erased a declined activity's confirmation number, then kept naming an activity already
-replaced; a resized card kept its old end time, because the redraw was only ever tested by calling it.
+replaced; a resized card kept its old end time, because the redraw was only ever tested by calling it;
+search filters hid every activity of the next trip.
 
 ### C10 Outside logins expire and get revoked
 Cover expiry, refresh, revocation and a temporary provider error. Identity comes from the session.
