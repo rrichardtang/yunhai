@@ -1666,6 +1666,7 @@ function renderChecklistModal() {
     : [];
 
   const totals = computeBudgetLensBreakdown();
+  refreshTripHealth();
   const anyPrices = checklist.some((it) => it.budgetUsd != null);
 
   el.innerHTML = `
@@ -1785,7 +1786,6 @@ function bindChecklistEvents(el) {
       item.status = item.verified ? 'resolved' : 'open';
       item.updatedAt = new Date().toISOString();
       renderChecklistModal();
-      renderTripHealthBadge();
       updateFinalizeBtn();
     });
   });
@@ -1818,7 +1818,6 @@ function bindChecklistEvents(el) {
       if (!deleted || deleted.type === 'activity') return;
       state.bookingChecklist = state.bookingChecklist.filter((x) => x.id !== id);
       renderChecklistModal();
-      renderTripHealthBadge();
     });
   });
 
@@ -1887,7 +1886,6 @@ function bindChecklistEvents(el) {
       });
       state.bookingChecklist = [...(state.bookingChecklist || []), newItem];
       renderChecklistModal();
-      renderTripHealthBadge();
       // Scroll to new item
       requestAnimationFrame(() => {
         const target = el.querySelector(`[data-cl-item="${CSS.escape(newItem.id)}"]`);
@@ -2035,19 +2033,18 @@ function clearItineraryColumns() {
   els.stagingArea.innerHTML = '';
 }
 
-function isTripLoaded() {
-  return Boolean(state.currentItineraryId || state.activities.length);
-}
-
-function hideTripHealthWithoutTrip() {
-  if (isTripLoaded()) return;
-  els.tripHealthBadge?.classList.add('hidden');
-  els.tripHealthPopover?.classList.add('hidden');
+// Called by the budget tracker, the Arrange board, the checklist and the finalize dialog. Every edit that
+// can change an issue ends in one of them, so the badge and an open popover never show an old one.
+function refreshTripHealth() {
+  renderTripHealthBadge(checklistFromState());
 }
 
 function renderTripHealthBadge(checklist) {
-  hideTripHealthWithoutTrip();
-  if (!isTripLoaded()) return;
+  if (!state.currentItineraryId && !state.activities.length) {
+    els.tripHealthBadge?.classList.add('hidden');
+    els.tripHealthPopover?.classList.add('hidden');
+    return;
+  }
   state.tripHealth = computeTripHealthLocal(checklist);
   const statusClass = String(state.tripHealth.status || '').toLowerCase().replace(/\s+/g, '-');
   if (els.tripHealthBadge) {
@@ -3560,6 +3557,7 @@ function activityDensityFill(count) {
 }
 
 function renderBudgetTracker() {
+  refreshTripHealth();
   const existing = document.getElementById('budgetTracker');
   const hasBudget = state.tripBudget > 0;
   const approved = state.activities.filter((a) => state.reviewed[a.id]?.approved === true);
@@ -4140,7 +4138,6 @@ function renderActivities() {
   // #budgetTracker, so it has nothing to do with the review filter. Leaving it behind the return
   // froze the approved count and budget bar whenever a filter matched nothing.
   renderBudgetTracker();
-  hideTripHealthWithoutTrip();
 
   if (!filteredActivities.length) {
     els.activitiesGrid.innerHTML = '<div class="item"><strong>No activities match your filters.</strong><p>Try clearing search/filter settings.</p></div>';
@@ -5472,6 +5469,7 @@ function renderArrange() {
   renderArrangeCityNav(cityGroups);
   renderArrangeDiagnostics();
   updateFinalizeBtn();
+  refreshTripHealth();
 
   const activeCity = state.arrangeCity;
   const activeDays = state.days.filter((d) => cityMatches(d.city, activeCity));
@@ -6265,6 +6263,7 @@ function openFinalizeModal() {
       }
     }
     saveSnapshot();
+    refreshTripHealth();
     closeModal();
     await autoArrangeActiveCity({ finalize: true, lockedSet: checked });
   }
@@ -9805,7 +9804,7 @@ els.profileAiSummary?.addEventListener('blur', () => {
 els.deleteProfileBtn?.addEventListener('click', deleteActiveProfile);
 els.tripHealthBadge?.addEventListener('click', () => {
   els.tripHealthPopover?.classList.toggle('hidden');
-  renderTripHealthBadge(checklistFromState());
+  refreshTripHealth();
 });
 document.getElementById('checklistBtn')?.addEventListener('click', openChecklistModal);
 document.getElementById('checklistModalClose')?.addEventListener('click', closeChecklistModal);

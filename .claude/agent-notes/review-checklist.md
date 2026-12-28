@@ -104,7 +104,7 @@ List every view built from the same markup, popups included. Drawing a view neve
 *Past:* opening a trip kept the previous trip's name, budget and travellers; a popover
 stayed open, describing a deleted trip, once its only close button was removed; a draft's
 row opened another trip that had since been saved over it, first in a panel, then in a popup; showing
-Trip Health erased a declined activity's confirmation number.
+Trip Health erased a declined activity's confirmation number, then kept naming an activity already replaced.
 
 ### C10 Outside logins expire and get revoked
 Cover expiry, refresh, revocation and a temporary provider error. Identity comes from the session.
