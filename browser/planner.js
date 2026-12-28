@@ -62,7 +62,7 @@ async function startPlanner() {
   return {
     stubs,
     pageErrors,
-    saveTrip: (trip) => store.saveItinerary(trip, USER_ID),
+    saveTrip: (trip, userId = USER_ID) => store.saveItinerary(trip, userId),
     clearTrips: () => store.listItineraries(USER_ID).forEach(({ id }) => store.deleteItinerary(id, USER_ID)),
     async newVisitor({ draft } = {}) {
       const localStorage = draft ? [{ name: 'travelplanner_snapshot', value: JSON.stringify(draft) }] : [];
@@ -77,9 +77,9 @@ async function startPlanner() {
       context.on('page', (page) => page.on('pageerror', (error) => pageErrors.push(error.message)));
       return context;
     },
-    async openPlanner(context) {
+    async openPlanner(context, query = '') {
       const page = await context.newPage();
-      await page.goto(`${origin}/plan`);
+      await page.goto(`${origin}/plan${query}`);
       await page.locator('#citiesContainer > *').first().waitFor({ state: 'attached' });
       return page;
     },

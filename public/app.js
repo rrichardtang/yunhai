@@ -7959,8 +7959,11 @@ async function loadItineraryById(id) {
   }
 }
 
+// The public copy leaves things out, and an owner can edit and save from their own link, so they get the full trip.
 async function loadPublicSharedItinerary(id) {
-  const res = await fetch(`/api/public/itinerary/${encodeURIComponent(id)}`);
+  const own = await apiFetch(`/api/itinerary/${encodeURIComponent(id)}`);
+  const notTheirs = [401, 403, 404].includes(own.status);
+  const res = notTheirs ? await fetch(`/api/public/itinerary/${encodeURIComponent(id)}`) : own;
   if (!res.ok) throw new Error('Failed to load shared itinerary');
   const data = await res.json();
   if (!data?.itinerary) throw new Error('Failed to load shared itinerary');

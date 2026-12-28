@@ -26,7 +26,8 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 ## [2026-12-28] Opening a trip keeps some of the last one
 **Status:** Planned, next
 **Description:** Review filters, scheduling preferences, the unplaced list and locks survive opening another trip;
-resuming a draft also keeps the chat and attachments, and starting a new trip keeps budget and travellers. Older than this push.
+resuming a draft also keeps the chat and attachments, and starting a new trip keeps budget and travellers. Opening a
+trip while already on Finalize draws its open bookings from the list as saved, before it is brought up to date. Older than this push.
 **Next action:** Reuse the `blankTrip()` part of `d7b5e8d`, which passed review.
 
 ## [2026-12-26] Editing a saved trip silently replaces an unsaved draft

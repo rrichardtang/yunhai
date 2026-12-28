@@ -2358,5 +2358,6 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - `public/app.js`: declining an activity, or setting it back to undecided, sets its booking aside and approving restores it:
   number, booked mark, price and notes. Undecided activities no longer show on the checklist or in Trip Health.
 - Regenerating a city keeps confirmed bookings, as its screen always said. Before, it replaced them.
-- `src/routes/itinerary.js`: shared links leave out bookings that are set aside.
-- 12 browser tests (`browser/declinedBookings.test.js`).
+- `src/routes/itinerary.js`: shared links leave out bookings that are set aside. Owners opening their own link now get
+  the full trip in the same view, so saving there cannot put the reduced copy over it.
+- 15 browser tests (`browser/declinedBookings.test.js`).

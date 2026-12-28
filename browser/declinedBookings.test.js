@@ -164,3 +164,33 @@ for (const [verdict, approved] of [['approved', true], ['undecided', null]]) {
     await assertBookingIsBack();
   });
 }
+
+for (const [verdict, button] of [['declined', 'decline'], ['undecided', 'approve']]) {
+  test(`editing through your own share link keeps a booking that is ${verdict}`, async () => {
+    const id = await openAt('Review', parisTrip(CLASHING, BOOKED));
+    await reviewButton(button).click();
+    await save();
+    await page.close();
+    page = await planner.openPlanner(context, `?itinerary=${id}`);
+    await page.locator('#checklistBtn').click();
+    const other = page.locator('#checklistModal [data-cl-item]', { hasText: 'Activity B' });
+    if (!await other.locator('[data-cl="referenceNum"]').count()) await other.locator('.cl-item-name').click();
+    const saved = page.waitForResponse((response) => response.request().method() === 'PUT');
+    if (!await other.locator('[data-cl="referenceNum"]').isVisible()) await other.locator('[data-cl-more]').click();
+    await other.locator('[data-cl="referenceNum"]').fill('REF-B');
+    await saved;
+    await context.close(); // the reading view a link opens in is remembered
+    context = await planner.newVisitor();
+    await reopenAt('Review');
+    await reviewButton('approve').click();
+    await assertBookingIsBack();
+  });
+}
+
+test('someone else opening a share link sees the trip without set-aside bookings', async () => {
+  const [booked] = BOOKED.bookingChecklist.checklist;
+  const { id } = planner.saveTrip(parisTrip(CLASHING, { reviewed: { A: { approved: false, booking: booked }, B: { approved: true } } }), 'the-owner');
+  page = await planner.openPlanner(context, `?itinerary=${id}`);
+  await page.getByText('Activity B').locator('visible=true').first().waitFor();
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(state)), /REF-A/);
+});
