@@ -2353,3 +2353,10 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - Trip Health uses the scheduled length. Dragging a booking off the board clears its date.
 - 20 browser tests (`browser/activityTimes.test.js`); 17 fail on the version before. Lint rule L13.
 - `scripts/prePushReview.js`: recording works when `FORCE_COLOR` is set.
+
+## [2026-12-28] Confirmation numbers survive declining and regenerating
+- `public/app.js`: declining an activity, or setting it back to undecided, sets its booking aside and approving restores it:
+  number, booked mark, price and notes. Undecided activities no longer show on the checklist or in Trip Health.
+- Regenerating a city keeps confirmed bookings, as its screen always said. Before, it replaced them.
+- `src/routes/itinerary.js`: shared links leave out bookings that are set aside.
+- 8 browser tests (`browser/declinedBookings.test.js`).

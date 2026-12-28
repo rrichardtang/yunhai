@@ -11,6 +11,11 @@ const {
   updateBookingChecklist
 } = require('../itineraryStore');
 
+// A booking set aside on a declined activity is the owner's business.
+const withoutBookings = (reviewed = {}) => Object.fromEntries(
+  Object.entries(reviewed).map(([id, { booking, ...review }]) => [id, review])
+);
+
 function toPublicItinerary(itinerary) {
   if (!itinerary) return null;
   const checklist = Array.isArray(itinerary?.bookingChecklist?.checklist)
@@ -26,7 +31,7 @@ function toPublicItinerary(itinerary) {
     travels: itinerary.travels || [],
     days: itinerary.days || [],
     activities: itinerary.activities || [],
-    reviewed: itinerary.reviewed || {},
+    reviewed: withoutBookings(itinerary.reviewed),
     placements: itinerary.placements || {},
     commutes: itinerary.commutes || {},
     schedulingPrefs: itinerary.schedulingPrefs || null,

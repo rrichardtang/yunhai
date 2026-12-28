@@ -1090,22 +1090,33 @@ function collapsedRowText(item) {
   return formatChecklistDate(item.activityDate, item.activityTime, item.activityEndTime) || '';
 }
 
+// Only approved activities are listed. The booking of any other is set aside on its review, number and all, and
+// comes back when the activity is approved again.
 function buildChecklistFromState() {
-  state.bookingChecklist = checklistFromState();
-  return state.bookingChecklist;
+  const listed = checklistFromState();
+  const listedIds = new Set(listed.map((item) => item.activityId));
+  const setAside = state.bookingChecklist.filter(({ activityId }) => (
+    activityId && !listedIds.has(activityId) && state.activities.some((a) => a.id === activityId)
+  ));
+  setAside.forEach((booking) => {
+    state.reviewed[booking.activityId] = { approved: null, notes: '', ...state.reviewed[booking.activityId], booking };
+  });
+  listedIds.forEach((id) => { delete state.reviewed[id]?.booking; });
+  state.bookingChecklist = listed;
+  return listed;
 }
 
-// Leaves the stored checklist alone. Storing the result drops declined activities along with their
-// confirmation numbers, so only a view that edits the checklist should do that.
+// Leaves the stored checklist alone, for views that only look.
 function checklistFromState() {
-  const activityIds = new Set((state.activities || []).map((a) => a.id));
-  const existing = (Array.isArray(state.bookingChecklist) ? state.bookingChecklist : [])
+  const stored = Array.isArray(state.bookingChecklist) ? state.bookingChecklist : [];
+  const storedIds = new Set(stored.map((item) => item.activityId));
+  const returning = state.activities.map((a) => state.reviewed[a.id]?.booking).filter((item) => item && !storedIds.has(item.activityId));
+  const activityIds = new Set(state.activities.map((a) => a.id));
+  const existing = [...stored, ...returning]
     .map(normalizeChecklistItem)
-    .filter((item) => {
-      if (item.type !== 'activity' || !item.activityId) return true;
-      if (!activityIds.has(item.activityId)) return false;
-      return state.reviewed[item.activityId]?.approved !== false;
-    })
+    .filter(({ type, activityId }) => (
+      type !== 'activity' || !activityId || (activityIds.has(activityId) && state.reviewed[activityId]?.approved)
+    ))
     .map(withScheduledTimes);
 
   // Key by type + primary location + primary date to avoid duplicates
@@ -3736,9 +3747,7 @@ function activityBudgetUsd(act) {
 // The figure to show on a card — prefer any user-edited checklist budget so the
 // card matches the checklist exactly, else the derived estimate.
 function activityCardCostUsd(act) {
-  const item = (state.bookingChecklist || []).find(
-    (it) => it.type === 'activity' && it.activityId === act.id
-  );
+  const item = bookingFor(act.id);
   if (item && item.budgetUsd != null) return Number(item.budgetUsd);
   return activityBudgetUsd(act);
 }
@@ -3795,10 +3804,13 @@ function activityImgHtml(src, alt, { extraClass = '', style = '' } = {}) {
   return `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" class="${cls}"${style ? ` style="${style}"` : ''} onerror="this.outerHTML='${fallback}'" />`;
 }
 
+// The checklist row of an activity, or the one set aside while it is not approved.
+function bookingFor(activityId) {
+  return state.bookingChecklist.find((item) => item.activityId === activityId) || state.reviewed[activityId]?.booking;
+}
+
 function isConfirmedBooking(activityId) {
-  return (state.bookingChecklist || []).some(
-    (item) => item.type === 'activity' && item.activityId === activityId && item.verified === true
-  );
+  return state.reviewed[activityId]?.approved !== false && bookingFor(activityId)?.verified === true;
 }
 
 function renderBudgetOptCategorySummary(activities) {
@@ -8649,9 +8661,9 @@ function showRegenerateConfirmDialog(changedCities) {
     }
 
     function renderPhase2(selectedCities, citiesWithActivities) {
-      budgetOptState = { lockedIds: new Set(), refinements: new Map(), choiceIsRefined: new Map(), inFlight: false };
-
       const allActivities = citiesWithActivities.flatMap((cn) => state.activities.filter((a) => a.city === cn));
+      const bookedIds = allActivities.map((a) => a.id).filter(isConfirmedBooking);
+      budgetOptState = { lockedIds: new Set(bookedIds), refinements: new Map(), choiceIsRefined: new Map(), inFlight: false };
 
       // Swap to full-screen overlay style matching budget optimization
       dialog.className = 'budget-opt-overlay';

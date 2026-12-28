@@ -27,7 +27,9 @@ function serve(dir, stubs) {
   app.use(express.static(path.join(dir, 'public')));
   app.use('/shared', express.static(path.join(dir, 'shared')));
   app.use((req, res, next) => (stubs[req.path] ? stubs[req.path](req, res) : next()));
-  require(path.join(dir, 'src', 'routes', 'itinerary')).register(app);
+  const itineraryRoutes = require(path.join(dir, 'src', 'routes', 'itinerary'));
+  itineraryRoutes.registerPublic(app);
+  itineraryRoutes.register(app);
   app.use('/api', (_req, res) => res.json({}));
   return new Promise((resolve) => {
     const server = app.listen(0, '127.0.0.1', () => resolve(server));

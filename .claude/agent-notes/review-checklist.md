@@ -61,7 +61,8 @@ Otherwise do not record; report the failures.
 ### C1 Nothing is destroyed before its replacement exists
 Find every clear, delete, overwrite and reset. What if the next step fails, is refused, or is slow?
 *Past:* regenerating a city wiped its activities before the server accepted the request; a failed
-arrange lost the schedule; the snapshot was cleared too early.
+arrange lost the schedule; the snapshot was cleared too early; declining a booked activity erased its
+confirmation number; regenerating a city replaced a booking the screen said could not be replaced.
 
 ### C2 Missing or empty input never triggers a mass delete
 For anything that mirrors or prunes, trace an empty and a partial source.

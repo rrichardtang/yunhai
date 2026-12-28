@@ -23,23 +23,11 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 **Context:** Found by felix at `ae4c5d5`; none blocked the push. No live model has run the new refine prompt.
 **Next action:** Fix the three together; run one keyed budget optimization that swaps a venue.
 
-## [2026-12-28] Declining a booked activity erases its confirmation number
-**Status:** Pending input
-**Description:** `buildChecklistFromState` drops declined activities from the stored checklist. With a trip
-budget set this happens on the Decline click; otherwise at the next step change or checklist view.
-**Next action:** Owner to approve keeping the item, so approving the activity again restores the number.
-
 ## [2026-12-28] Opening a trip keeps some of the last one
 **Status:** Planned, next
 **Description:** Review filters, scheduling preferences, the unplaced list and locks survive opening another trip;
 resuming a draft also keeps the chat and attachments, and starting a new trip keeps budget and travellers. Older than this push.
 **Next action:** Reuse the `blankTrip()` part of `d7b5e8d`, which passed review.
-
-## [2026-12-28] Un-approving an activity leaves it on the checklist
-**Status:** Deferred
-**Description:** `checklistFromState` drops declined activities only, so one switched back from approved to
-undecided still counts in Trip Health and can show a conflict.
-**Next action:** Decide with the declined-activity fix above; both are in the same filter.
 
 ## [2026-12-26] Editing a saved trip silently replaces an unsaved draft
 **Status:** Pending input
