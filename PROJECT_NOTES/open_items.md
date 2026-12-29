@@ -30,6 +30,15 @@ one can arrive last and win. Reopening a trip while its save is under way can li
 in practice; a local copy usually exists.
 **Next action:** Send saves of one trip one after the other, or have the server refuse an older one.
 
+## [2026-12-29] Rare cases while Finalize is still saving
+**Status:** Deferred
+**Description:** All need a slow connection. (1) Resuming a draft while its newer copy is on its way, then finalizing again,
+stores the trip twice. (2) Typing without saving, pressing Finalize and resuming the draft shows the older draft linked to
+the newer trip, and the next save overwrites it. (3) A draft edited in another tab meanwhile is replaced by this tab's.
+(4) If the connection drops while the newer draft is sent, My Trips is not refreshed and an error shows over the open trip.
+**Next action:** Hide Resume for a draft that is being saved (1, 2); treat a rejected `putTrip` as not stored in
+`storeOpenTrip` (4).
+
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes
