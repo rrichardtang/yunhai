@@ -27,6 +27,7 @@ function serve(dir, stubs) {
   app.use(express.static(path.join(dir, 'public')));
   app.use('/shared', express.static(path.join(dir, 'shared')));
   app.use((req, res, next) => (stubs[req.path] ? stubs[req.path](req, res) : next()));
+  app.get('/api/chat/session/:id', (req, res) => res.json({ history: stubs.chatHistory?.(req.params.id) || [] }));
   const itineraryRoutes = require(path.join(dir, 'src', 'routes', 'itinerary'));
   itineraryRoutes.registerPublic(app);
   itineraryRoutes.register(app);
@@ -62,6 +63,7 @@ async function startPlanner() {
   return {
     stubs,
     pageErrors,
+    stubChatHistory: (historyOf) => { stubs.chatHistory = historyOf; },
     saveTrip: (trip, userId = USER_ID) => store.saveItinerary(trip, userId),
     clearTrips: () => store.listItineraries(USER_ID).forEach(({ id }) => store.deleteItinerary(id, USER_ID)),
     async newVisitor({ draft } = {}) {

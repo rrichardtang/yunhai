@@ -2374,3 +2374,13 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - The Save button in the checklist works; it was never connected.
 - Review: Next opens as soon as one activity is approved. It stayed disabled until something else redrew the page.
 - 17 browser tests (`browser/drafts.test.js`, `browser/tripHealth.test.js`).
+
+## [2026-12-29] Every trip opens clean
+- `public/app.js`: `blankTrip()` lists every per-trip field; opening, resuming, sharing and starting a trip all begin with
+  `clearTrip()`. Before, Review filters, scheduling preferences, unplaced list, locks, attachments, budget, travellers and
+  open steps could carry over.
+- Each draft has its own chat session, kept when it becomes a saved trip. All unsaved trips used to share one, so the
+  concierge remembered the previous one. A late reply stays with the trip it was asked for.
+- Drafts keep their own scheduling preferences.
+- A share link that fails to open keeps its address, so reloading tries it again. Signed-out errors are in plain words.
+- 10 browser tests (`browser/openingTrips.test.js`).

@@ -23,13 +23,6 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 **Context:** Found by felix at `ae4c5d5`; none blocked the push. No live model has run the new refine prompt.
 **Next action:** Fix the three together; run one keyed budget optimization that swaps a venue.
 
-## [2026-12-28] Opening a trip keeps some of the last one
-**Status:** Planned, next
-**Description:** Review filters, scheduling preferences, the unplaced list and locks survive opening another trip;
-resuming a draft also keeps the chat and attachments, and starting a new trip keeps budget and travellers. Opening a
-trip while already on Finalize draws its open bookings from the list as saved, before it is brought up to date. Older than this push.
-**Next action:** Reuse the `blankTrip()` part of `d7b5e8d`, which passed review.
-
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes

@@ -19,64 +19,67 @@ function sendDebug(scope, payload) {
  'planningOverlay', 'textareaExpandModal', 'confirmDialog', 'resumeTripsModal']
   .forEach((id) => overlayManager.register(id, () => document.getElementById(id)));
 
+// Every field that belongs to one trip. Opening or starting a trip resets exactly these, so a new field goes
+// here unless it should carry over to the next trip.
+function blankTrip() {
+  return {
+    maxStep: 1,
+    tripName: '',
+    tripBudget: null,
+    numTravelers: 1,
+    numChildren: 0,
+    cities: [],
+    travels: [],
+    activities: [],
+    reviewed: {},
+    days: [],
+    placements: {},
+    arrangeCity: null,
+    arrangeUnplaced: {},
+    arrangedSignatures: {},
+    lastFinalizeLocks: {},
+    commutes: {},
+    itinerary: null,
+    currentItineraryId: null,
+    readOnlyShare: false,
+    draftId: null,
+    replaceableDraftId: null,
+    keptDraftId: null,
+    lastPlannedFingerprint: null,
+    bookingChecklist: [],
+    bookingChecklistNotificationPrefs: {},
+    bookingChecklistIssueMeta: {},
+    attachmentsByItem: {},
+    tripHealth: null,
+    chatSessionId: '',
+    chatHistory: [],
+    chatLoading: false,
+    chatSuggestionsSuppressedForStep: null,
+    reviewFilters: { search: '', city: '', type: '', verdict: '', sort: '' },
+    reviewCardFlips: {},
+    mapOverlaySelectedActivityId: null
+  };
+}
+
 const state = {
+  ...blankTrip(),
   step: 1,
-  maxStep: 1,
-  tripName: '',
-  tripBudget: null,
-  numTravelers: 1,
-  numChildren: 0,
-  cities: [],
-  travels: [],
-  activities: [],
-  reviewed: {},
-  approvedIds: [],
-  days: [],
-  placements: {},
-  itinerary: null,
-  currentItineraryId: null,
-  draftId: null,
-  replaceableDraftId: null,
-  keptDraftId: null,
   savedItineraries: [],
-  attachmentsByItem: {},
-  commutes: {},
-  arrangeCity: null,
-  chatSessionId: '',
-  chatHistory: [],
   chatOpen: false,
-  chatLoading: false,
   keys: { anthropicConfigured: false, unsplashConfigured: false, googleMapsConfigured: false },
   isPlanning: false,
   profilesStore: null,
   profile: null,
   learnedPrefs: null,
-  reviewFilters: {
-    search: '',
-    city: '',
-    type: '',
-    verdict: '',
-    sort: ''
-  },
-  reviewCardFlips: {},
   viewMode: 'planning',
   arrangeConfig: null,
-  arrangeUnplaced: {},
-  arrangedSignatures: {},
   arrangeUnplacedPanelOpen: false,
-  lastPlannedFingerprint: null,
   authReady: false,
   authUserId: '',
   authUserEmail: '',
   forwardingAddress: '',
   calendarMetadataMode: 'compact',
   googleCalendarConnected: false,
-  mapOverlaySelectedActivityId: null,
-  tripHealth: null,
-  bookingChecklist: [],
-  bookingChecklistNotificationPrefs: { emailSummary: false, reminderBeforeDeparture: false },
-  bookingChecklistIssueMeta: {},
-  lastFinalizeLocks: {},
   schedulingPrefs: null
 };
 window.state = state;
@@ -7898,7 +7901,7 @@ async function fetchSavedItineraries() {
 }
 
 function hydrateLoadedItinerary(itinerary) {
-  state.draftId = null;
+  clearTrip();
   state.itinerary = itinerary;
   state.currentItineraryId = itinerary.id || null;
   state.tripName = itinerary.tripName || '';
@@ -7927,13 +7930,12 @@ function hydrateLoadedItinerary(itinerary) {
   state.arrangedSignatures = itinerary.arrangedSignatures || {};
   state.commutes = normalizeCommuteStateMap(itinerary.commutes || {});
   repairOlderSchedule();
-  state.schedulingPrefs = itinerary.schedulingPrefs
-    ? saveSchedulingPrefs(itinerary.schedulingPrefs)
-    : loadSchedulingPrefs();
+  if (itinerary.schedulingPrefs) saveSchedulingPrefs(itinerary.schedulingPrefs);
   hydrateTravelIntoCities();
   renderCities();
   state.lastPlannedFingerprint = step1Fingerprint();
   updateCalendarControls();
+  buildChecklistFromState();
   renderItinerary();
 }
 
@@ -7947,7 +7949,6 @@ async function loadItineraryById(id) {
     hydrateLoadedItinerary(data.itinerary);
     await fetchSavedItineraries();
     renderMyTrips();
-    ensureChatSessionId();
     await restoreChatHistory();
     await hydrateAttachmentsForItinerary(state.currentItineraryId);
     setStep(4);
@@ -7964,8 +7965,9 @@ async function loadPublicSharedItinerary(id) {
   if (!res.ok) throw new Error('Failed to load shared itinerary');
   const data = await res.json();
   if (!data?.itinerary) throw new Error('Failed to load shared itinerary');
-  state.readOnlyShare = true;
   hydrateLoadedItinerary(data.itinerary);
+  state.readOnlyShare = true;
+  await restoreChatHistory();
 }
 
 function syncTripMetaFromInputs() {
@@ -8245,11 +8247,7 @@ async function generateItinerary() {
   const data = await res.json();
   state.itinerary = data.itinerary;
   state.currentItineraryId = data?.itinerary?.id || null;
-  if (state.currentItineraryId && state.chatSessionId) {
-    const map = loadChatSessionMap();
-    map[state.currentItineraryId] = state.chatSessionId;
-    saveChatSessionMap(map);
-  }
+  if (state.chatSessionId) ensureChatSessionId();
   updateCalendarControls();
   renderItinerary();
   if (!otherDraft()) clearSnapshot();
@@ -8357,19 +8355,14 @@ function saveChatSessionMap(map) {
 }
 
 function ensureChatSessionId() {
-  const itineraryId = state.currentItineraryId;
-  if (itineraryId) {
-    const map = loadChatSessionMap();
-    if (!map[itineraryId]) {
-      map[itineraryId] = crypto.randomUUID();
-      saveChatSessionMap(map);
-    }
-    state.chatSessionId = map[itineraryId];
-    return state.chatSessionId;
+  const tripId = state.currentItineraryId || (state.draftId ||= uid());
+  const map = loadChatSessionMap();
+  if (!map[tripId]) {
+    // A session already open here is this trip's own, from before it was saved or after it was deleted elsewhere.
+    map[tripId] = state.chatSessionId || crypto.randomUUID();
+    saveChatSessionMap(map);
   }
-  const existing = localStorage.getItem('chat_session_id');
-  state.chatSessionId = existing || crypto.randomUUID();
-  if (!existing) localStorage.setItem('chat_session_id', state.chatSessionId);
+  state.chatSessionId = map[tripId];
   return state.chatSessionId;
 }
 
@@ -8458,25 +8451,23 @@ function updateChatSendEnabled() {
 }
 
 async function restoreChatHistory() {
+  const sessionId = ensureChatSessionId();
+  let history = [];
   try {
-    const sessionId = ensureChatSessionId();
     const res = await apiFetch(`/api/chat/session/${encodeURIComponent(sessionId)}`);
-    const data = await res.json();
-    state.chatHistory = Array.isArray(data.history)
-      ? data.history.filter((msg) => msg.role === 'user' || msg.role === 'assistant')
-      : [];
-    renderChatMessages();
-    } catch {
-      state.chatHistory = [];
-      renderChatMessages();
-    }
+    history = (await res.json()).history || [];
+  } catch {}
+  if (sessionId !== state.chatSessionId) return; // another trip was opened meanwhile
+  state.chatHistory = history.filter((msg) => msg.role === 'user' || msg.role === 'assistant');
+  renderChatMessages();
 }
 
 async function sendChatMessage() {
   const message = (els.chatInput.value || '').trim();
   if (!message || state.chatLoading) return;
 
-  state.chatHistory.push({ role: 'user', content: message });
+  const history = state.chatHistory; // the reply belongs to this trip, even if another is open by then
+  history.push({ role: 'user', content: message });
   state.chatSuggestionsSuppressedForStep = state.step;
   els.chatInput.value = '';
   state.chatLoading = true;
@@ -8496,36 +8487,29 @@ async function sendChatMessage() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chat failed');
-    state.chatHistory.push({
+    history.push({
       role: 'assistant',
       content: data.reply || "I couldn't reach my brain just now — try again in a moment."
     });
   } catch (err) {
-    state.chatHistory.push({
+    history.push({
       role: 'assistant',
       content: err.message || "I couldn't reach my brain just now — try again in a moment."
     });
   } finally {
-    state.chatLoading = false;
-    renderChatMessages();
-    updateChatSendEnabled();
+    if (state.chatHistory === history) {
+      state.chatLoading = false;
+      renderChatMessages();
+      updateChatSendEnabled();
+    }
   }
 }
 
-async function resetChatSession() {
-  const existing = state.chatSessionId || localStorage.getItem('chat_session_id');
-  if (existing) {
-    try { await apiFetch(`/api/chat/session/${encodeURIComponent(existing)}`, { method: 'DELETE' }); } catch {}
-  }
-
-  const nextSessionId = crypto.randomUUID();
-  localStorage.setItem('chat_session_id', nextSessionId);
-  state.chatSessionId = nextSessionId;
-  state.currentItineraryId = null;
-  state.chatHistory = [];
-  state.chatLoading = false;
-  state.chatSuggestionsSuppressedForStep = null;
-  renderChatMessages();
+function discardChat(tripId) {
+  const { [tripId]: sessionId, ...others } = loadChatSessionMap();
+  if (!sessionId) return;
+  saveChatSessionMap(others);
+  apiFetch(`/api/chat/session/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }).catch(() => {});
 }
 
 function bindChatEvents() {
@@ -8850,6 +8834,7 @@ function saveSnapshot() {
     bookingChecklistNotificationPrefs: state.bookingChecklistNotificationPrefs,
     bookingChecklistIssueMeta: state.bookingChecklistIssueMeta,
     draftId: state.draftId,
+    schedulingPrefs: state.schedulingPrefs,
     currentItineraryId: state.currentItineraryId || null
   };
   const draft = otherDraft();
@@ -8897,7 +8882,6 @@ function saveSnapshot() {
       // Someone else's trip, or deleted elsewhere: from here on it is an unsaved trip.
       if (res.status !== 404 || state.currentItineraryId !== id) return;
       state.currentItineraryId = null;
-      localStorage.setItem('chat_session_id', state.chatSessionId);
       updateCalendarControls();
       saveSnapshot();
     }).catch(() => {});
@@ -8905,46 +8889,33 @@ function saveSnapshot() {
 
 }
 
-function resetToFresh() {
-  state.draftId = null;
-  state.step = 1;
-  state.maxStep = 1;
-  state.tripName = '';
-  state.cities = [];
-  state.travels = [];
-  state.activities = [];
-  state.reviewed = {};
-  state.days = [];
-  state.placements = {};
-  state.arrangedSignatures = {};
-  state.itinerary = null;
-  state.currentItineraryId = null;
-  state.commutes = {};
-  state.arrangeCity = null;
-  state.chatHistory = [];
-  state.chatLoading = false;
-  state.reviewFilters = { search: '', city: '', type: '', verdict: '', sort: '' };
-  state.bookingChecklist = [];
-  state.tripHealth = null;
-  state.bookingChecklistIssueMeta = {};
+// Every way of opening or starting a trip begins here.
+function clearTrip() {
+  Object.assign(state, blankTrip());
   clearSchedulingPrefs();
-
   els.tripName.value = '';
-  if (els.reviewSearch) els.reviewSearch.value = '';
-  if (els.reviewCityFilter) els.reviewCityFilter.value = '';
-  if (els.reviewTypeFilter) els.reviewTypeFilter.value = '';
-  if (els.reviewVerdictFilter) els.reviewVerdictFilter.value = '';
-  if (els.reviewSortFilter) els.reviewSortFilter.value = '';
+  els.tripBudget.value = '';
+  els.numTravelers.value = 1;
+  els.numChildren.value = 0;
+  [els.reviewSearch, els.reviewCityFilter, els.reviewTypeFilter, els.reviewVerdictFilter, els.reviewSortFilter]
+    .forEach((filter) => { filter.value = ''; });
+  renderChatMessages();
+  updateChatSendEnabled();
+}
+
+function resetToFresh() {
+  clearTrip();
+  state.step = 1;
   renderCities();
   addCityRow();
   renderActivities();
   clearItineraryColumns();
   updateCalendarControls();
-  renderChatMessages();
   setStep(1);
 }
 
 function hydrateFromSnapshot(snapshot) {
+  clearTrip();
   state.draftId = draftIdOf(snapshot);
   state.tripName = snapshot.tripName || '';
   state.cities = (snapshot.cities || []).map(normalizeCityData);
@@ -8970,6 +8941,7 @@ function hydrateFromSnapshot(snapshot) {
     : [];
   state.bookingChecklistNotificationPrefs = snapshot.bookingChecklistNotificationPrefs || {};
   state.bookingChecklistIssueMeta = snapshot.bookingChecklistIssueMeta || {};
+  if (snapshot.schedulingPrefs) saveSchedulingPrefs(snapshot.schedulingPrefs);
   repairOlderSchedule();
 
   els.tripName.value = state.tripName;
@@ -9059,8 +9031,10 @@ function bindTripRows(listEl, trips) {
   if (resumeBtn) {
     resumeBtn.addEventListener('click', () => {
       const snapshot = getSnapshot();
-      if (snapshot) hydrateFromSnapshot(snapshot);
-      else renderMyTrips();
+      if (snapshot) {
+        hydrateFromSnapshot(snapshot);
+        restoreChatHistory();
+      } else renderMyTrips();
       closeResumeTripsPopup();
     });
   }
@@ -9070,12 +9044,12 @@ function bindTripRows(listEl, trips) {
     deleteDraftBtn.addEventListener('click', async () => {
       const confirmed = await showConfirmDialog('Delete draft?', 'Your in-progress draft will be permanently deleted.', 'Delete');
       if (!confirmed) return;
+      const draft = getDraft();
+      if (!draft) return renderMyTrips(); // another tab was faster
       const draftIsOpen = !otherDraft();
+      discardChat(draftIdOf(draft));
       clearSnapshot();
-      if (draftIsOpen) {
-        resetChatSession();
-        resetToFresh();
-      }
+      if (draftIsOpen) resetToFresh();
       closeResumeTripsPopup();
     });
   }
@@ -10017,6 +9991,7 @@ history.replaceState({ spa: true, step: stepFromPath() }, '');
     return;
   }
 
+  const openedAddress = location.pathname + location.search;
   const hasShareLink = /^\/trip\//.test(location.pathname)
     || new URLSearchParams(location.search).has('itinerary');
   if (!hasShareLink) {
@@ -10030,8 +10005,6 @@ history.replaceState({ spa: true, step: stepFromPath() }, '');
   mountPlanningOverlay();
   mountActivityMapOverlay();
   bindChatEvents();
-  ensureChatSessionId();
-  await restoreChatHistory();
   await fetchStatus();
   await fetchArrangeConfig();
   await fetchSavedItineraries();
@@ -10049,6 +10022,7 @@ history.replaceState({ spa: true, step: stepFromPath() }, '');
     showResumeTripsPopup();
     const bootStep = Math.min(stepFromPath(), state.maxStep);
     setStep(bootStep, { pushHistory: false });
-    history.replaceState({ spa: true, step: bootStep }, '', stepPath(bootStep));
+    // A share link that failed to open keeps its address, so reloading tries it again.
+    history.replaceState({ spa: true, step: bootStep }, '', hasShareLink ? openedAddress : stepPath(bootStep));
   }
 })();

@@ -12,7 +12,7 @@ function requireConfiguredAuth(req, res, next) {
     if (err) return next(err);
     if (getAuthedUserId(req)) return next();
     const openedAsPage = req.method === 'GET' && req.accepts(['json', 'html']) === 'html';
-    return openedAsPage ? res.redirect(process.env.CLERK_SIGN_IN_URL || '/') : res.status(401).json({ error: 'not_signed_in' });
+    return openedAsPage ? res.redirect(process.env.CLERK_SIGN_IN_URL || '/') : res.status(401).json({ error: 'You are signed out. Reload the page to sign in again.' });
   });
 }
 

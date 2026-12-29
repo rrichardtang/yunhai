@@ -1345,3 +1345,9 @@ and returns on approval. Shared links leave it out.
 **Alternatives rejected:** Several drafts: a new list, storage format and sync for a rare case.
 **Tradeoffs:** After Cancel, an unfinished new trip is not stored until Save is clicked again. While another draft is stored,
 edits to a saved trip have no local copy if the server cannot be reached.
+
+## [2026-12-29] One list of per-trip fields, reset before any trip opens
+**Decision:** `state` is `blankTrip()` plus the fields that outlive a trip.
+**Reasoning:** Four ways of opening a trip each listed what to reset, and each forgot different fields.
+**Alternatives rejected:** Adding the missing resets to each path: the next new field would be forgotten again.
+**Tradeoffs:** Chats of unsaved trips from before this change are not carried over; the server forgets them on restart anyway.

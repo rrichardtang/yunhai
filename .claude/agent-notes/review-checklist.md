@@ -91,7 +91,8 @@ Outage, timeout and refusal must stay distinct from "none found". They are never
 or swallowed, they do not block later calls, and the user can retry.
 A safety check that crashes, hangs or finds nothing to check must refuse, not allow.
 Having an id does not prove a record is in this account: a 404 on save must not look like a save. A
-rejected login answers 401; a redirect would end in a 404 for PUT and DELETE, and read as "gone".
+rejected login answers 401; a redirect would end in a 404 for PUT and DELETE, and read as "gone". If a message tells
+the user how to retry, do exactly that and check it works.
 *Past:* a Google outage was cached as "no route"; one failed geocode blocked all later ones; failed
 cities were never offered again; a partial cache entry answered a full lookup; a crash in the push gate
 let the push through; a dropped request emptied the My Trips list.
@@ -118,7 +119,8 @@ read the checklist's old copy and undid a resize or move of a booked activity.
 
 ### C9 Opening one record leaves nothing of the last
 Every field is set, including when the new record lacks it. Look for `|| state.x` and `?? state.x`, and for
-fields nobody resets: fill in one trip, open another, and compare all of `state` with a fresh page.
+fields nobody resets: a new per-trip field goes in `blankTrip()`, and `browser/openingTrips.test.js` compares all of
+`state` with a fresh page. A late reply must land in the trip it was asked for.
 Anything on screen that shows stored state is redrawn where that state changes, not at each caller.
 List every view built from the same markup, popups included. Drawing a view never changes stored data.
 Prove it by doing what the user does, such as the real click, drag or resize, not by calling the render
