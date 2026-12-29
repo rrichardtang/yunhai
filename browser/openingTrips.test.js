@@ -13,11 +13,11 @@ before(async () => {
     (chats[sessionId] ||= []).push({ role: 'user', content: message }, { role: 'assistant', content: `Reply to ${message}` });
     res.json({ reply: `Reply to ${message}` });
   };
-  planner.stubChatHistory((sessionId) => chats[sessionId] || []);
 });
 after(() => planner?.close());
 beforeEach(async () => {
   chats = {};
+  planner.stubChatHistory((sessionId) => chats[sessionId] || []);
   context = await planner.newVisitor({ draft: DRAFT });
 });
 afterEach(async () => {
@@ -213,4 +213,176 @@ test('deleting a draft that another tab already removed does nothing', async () 
   await page.evaluate(() => localStorage.removeItem('travelplanner_snapshot'));
   await page.locator('#confirmYes').click();
   await row('My draft').waitFor({ state: 'detached' });
+});
+
+// Holds back the next answer of a stub until it is released.
+function hold(path) {
+  const answer = planner.stubs[path];
+  let release;
+  const asked = new Promise((resolve) => {
+    planner.stubs[path] = (req, res, next) => {
+      if (req.method === 'GET') return next();
+      release = () => (answer ? answer(req, res, next) : next());
+      if (answer) planner.stubs[path] = answer;
+      else delete planner.stubs[path];
+      return resolve();
+    };
+  });
+  return { asked, release: () => release() };
+}
+const slowHistory = (ms) => planner.stubChatHistory(async (sessionId) => {
+  const seen = [...(chats[sessionId] || [])];
+  await new Promise((resolve) => { setTimeout(resolve, ms); });
+  return seen;
+});
+const canSend = async () => {
+  await page.locator('#chatInput').fill('Next question');
+  return page.locator('#chatSend').isEnabled();
+};
+const messagesShown = () => page.evaluate(() => state.chatHistory.map(({ content }) => content));
+
+for (const [name, slot] of [['resuming the draft', 'draft'], ['opening a saved trip', 'saved']]) {
+  test(`a question asked right after ${name}, before its chat has loaded, is answered`, async () => {
+    planner.saveTrip(SAVED);
+    await freshPage();
+    slowHistory(700);
+    await WAYS[name]();
+    await ask(`Early ${slot}`);
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await messagesShown(), [`Early ${slot}`, `Reply to Early ${slot}`]);
+    assert.equal(await canSend(), true);
+  });
+}
+
+test('a reply still shows up after leaving its trip and coming back', async () => {
+  planner.saveTrip(SAVED);
+  await freshPage();
+  await WAYS['resuming the draft']();
+  const { asked, release } = hold('/api/chat/message');
+  await ask('Slow question');
+  await asked;
+  await page.locator('#chatClose').click();
+  await goTo(page, 'Setup');
+  await WAYS['opening a saved trip']();
+  await goTo(page, 'Setup');
+  await WAYS['resuming the draft']();
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => state.chatLoading), true);
+  release();
+  await page.waitForFunction(() => !state.chatLoading);
+  assert.ok((await messagesShown()).includes('Reply to Slow question'));
+  await page.locator('#chatBubble').click();
+  assert.equal(await canSend(), true);
+});
+
+test('text typed but not sent does not move to the next trip', async () => {
+  planner.saveTrip(SAVED);
+  await freshPage();
+  await WAYS['resuming the draft']();
+  await page.locator('#chatBubble').click();
+  await page.locator('#chatInput').fill('Half a question');
+  await page.locator('#chatClose').click();
+  await goTo(page, 'Setup');
+  await WAYS['opening a saved trip']();
+  assert.equal(await page.locator('#chatInput').inputValue(), '');
+});
+
+test('a share link opens in the reading view without waiting for its chat', async () => {
+  const { id } = planner.saveTrip(SAVED);
+  slowHistory(1500);
+  page = await planner.openPlanner(context, `?itinerary=${id}`);
+  await page.waitForFunction(() => state.currentItineraryId);
+  assert.equal(await page.evaluate(() => state.viewMode), 'itinerary');
+  await page.evaluate(() => setViewMode('planning'));
+  await page.waitForTimeout(1800);
+  assert.equal(await page.evaluate(() => state.viewMode), 'planning');
+});
+
+test('a trip deleted elsewhere keeps its chat after saving and reloading', async () => {
+  await context.close();
+  context = await planner.newVisitor();
+  planner.saveTrip(SAVED);
+  page = await planner.openPlanner(context);
+  await openTrip(page, 'Saved trip');
+  await ask('Before it was deleted');
+  await page.locator('#chatMessages', { hasText: 'Reply to Before' }).waitFor();
+  await page.locator('#chatClose').click();
+  planner.clearTrips();
+  await page.locator('#step4 .save-progress-btn').click();
+  await page.waitForFunction(() => !state.currentItineraryId);
+  await page.reload();
+  await page.locator('#resumeTripsList [data-resume-draft]').click();
+  await page.locator('#chatMessages', { hasText: 'Reply to Before' }).waitFor({ state: 'attached' });
+});
+
+test('opening another trip while Finalize is saving keeps both trips', async () => {
+  const { id } = planner.saveTrip(SAVED);
+  await freshPage();
+  await WAYS['resuming the draft']();
+  await goTo(page, 'Setup');
+  const { asked, release } = hold('/api/itinerary');
+  await page.evaluate(() => { generateItinerary(); });
+  await asked;
+  await WAYS['opening a saved trip']();
+  release();
+  await page.locator('#myTripsList .draft-item').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => state.currentItineraryId), id);
+  await goTo(page, 'Setup');
+  await page.locator('#step1 .save-progress-btn').click();
+  await page.waitForTimeout(300);
+  const trips = await page.evaluate(async () => (await (await fetch('/api/itineraries')).json()).itineraries.map(({ tripName }) => tripName));
+  assert.deepEqual(trips.sort(), ['My draft', 'Saved trip']);
+  await openAfterReload('My draft');
+  assert.equal(await page.evaluate(() => state.activities[0].name), 'Activity D');
+});
+
+async function openAfterReload(name) {
+  await page.reload();
+  await openTrip(page, name);
+}
+
+test('a trip that loads slowly does not disturb one opened after it', async () => {
+  const { id } = planner.saveTrip({ ...SAVED, tripName: 'Slow trip' });
+  planner.saveTrip(SAVED);
+  planner.stubs[`/api/itinerary/${id}/attachments`] = (_req, res) => setTimeout(() => res.json({ attachments: [{ id: 'x', activityId: 'D' }] }), 800);
+  try {
+    await freshPage();
+    await row('Slow trip').getByText('Open', { exact: true }).click();
+    await page.waitForFunction(() => state.tripName === 'Slow trip');
+    await WAYS['resuming the draft']();
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await page.evaluate(() => [state.tripName, state.step, state.attachmentsByItem]), ['My draft', 2, {}]);
+  } finally {
+    delete planner.stubs[`/api/itinerary/${id}/attachments`];
+  }
+});
+
+test('of two trips opened quickly, the last one clicked stays open', async () => {
+  const slow = planner.saveTrip({ ...SAVED, tripName: 'Slow trip' });
+  planner.saveTrip(SAVED);
+  await freshPage();
+  await page.route(`**/api/itinerary/${slow.id}`, async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 600); });
+    await route.continue();
+  });
+  await row('Slow trip').getByText('Open', { exact: true }).click();
+  await row('Saved trip').getByText('Open', { exact: true }).click();
+  await page.waitForTimeout(1200);
+  assert.equal(await page.evaluate(() => state.tripName), 'Saved trip');
+});
+
+test('an activity still being added does not follow into another trip', async () => {
+  planner.saveTrip(SAVED);
+  planner.stubs['/api/activity/add'] = (_req, res) => setTimeout(() => res.json({ activity: { name: 'Late', city: 'Paris', type: 'tour' } }), 600);
+  planner.stubs['/api/places/resolve'] = (_req, res) => res.json({ placeId: 'p', name: 'Late' });
+  await freshPage();
+  await WAYS['resuming the draft']();
+  await page.locator('.add-activity-card').first().click();
+  await page.locator('#addActivityName').fill('Late');
+  await page.locator('#addActivitySubmit').click();
+  await page.locator('#activitiesGrid h3', { hasText: 'Late' }).waitFor();
+  await goTo(page, 'Setup');
+  await WAYS['opening a saved trip']();
+  await page.waitForTimeout(800);
+  assert.deepEqual(await page.evaluate(() => [state.activities.length, Object.keys(state.reviewed)]), [1, ['S']]);
 });

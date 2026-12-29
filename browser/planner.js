@@ -26,8 +26,8 @@ function serve(dir, stubs) {
   app.get(['/plan', '/plan/:step'], (_req, res) => res.sendFile(path.join(dir, 'public', 'planner.html')));
   app.use(express.static(path.join(dir, 'public')));
   app.use('/shared', express.static(path.join(dir, 'shared')));
-  app.use((req, res, next) => (stubs[req.path] ? stubs[req.path](req, res) : next()));
-  app.get('/api/chat/session/:id', (req, res) => res.json({ history: stubs.chatHistory?.(req.params.id) || [] }));
+  app.use((req, res, next) => (stubs[req.path] ? stubs[req.path](req, res, next) : next()));
+  app.get('/api/chat/session/:id', async (req, res) => res.json({ history: await stubs.chatHistory?.(req.params.id) || [] }));
   const itineraryRoutes = require(path.join(dir, 'src', 'routes', 'itinerary'));
   itineraryRoutes.registerPublic(app);
   itineraryRoutes.register(app);

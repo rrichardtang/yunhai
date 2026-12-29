@@ -4178,7 +4178,8 @@ function onConfirmSelections() {
 
 function replaceActivityInState(oldId, newActivity) {
   const idx = state.activities.findIndex((x) => x.id === oldId);
-  if (idx !== -1) state.activities.splice(idx, 1, newActivity);
+  if (idx === -1) return; // it arrived after another trip was opened
+  state.activities.splice(idx, 1, newActivity);
   delete state.reviewed[oldId];
   state.reviewed[newActivity.id] = { approved: null, notes: '' };
   enrichActivity(newActivity).then(() => renderActivities());
@@ -7773,26 +7774,18 @@ async function uploadActivityAttachments(activityId, fileList, buttonEl = null) 
     return;
   }
 
-  if (!state.currentItineraryId) {
-    try {
-      await generateItinerary();
-    } catch {
-      setUploadBtnState(buttonEl, 'idle');
-      showErrorBanner('Save your trip first, then upload files.');
-      return;
-    }
-    if (!state.currentItineraryId) {
-      setUploadBtnState(buttonEl, 'idle');
-      showErrorBanner('Save your trip first, then upload files.');
-      return;
-    }
+  const itineraryId = state.currentItineraryId || await generateItinerary().catch(() => null);
+  if (!itineraryId) {
+    setUploadBtnState(buttonEl, 'idle');
+    showErrorBanner('Save your trip first, then upload files.');
+    return;
   }
 
   const formData = new FormData();
   for (const f of fileList) formData.append('files', f);
   try {
     const res = await apiFetch(
-      `/api/itinerary/${encodeURIComponent(state.currentItineraryId)}/activity/${encodeURIComponent(activityId)}/attachments`,
+      `/api/itinerary/${encodeURIComponent(itineraryId)}/activity/${encodeURIComponent(activityId)}/attachments`,
       { method: 'POST', body: formData }
     );
     if (res.status === 401) { setUploadBtnState(buttonEl, 'idle'); showErrorBanner('Sign in to upload files.'); return; }
@@ -7808,7 +7801,7 @@ async function uploadActivityAttachments(activityId, fileList, buttonEl = null) 
     }
     const data = await res.json();
     const added = Array.isArray(data?.attachments) ? data.attachments : [];
-    setItemAttachments(activityId, [...getItemAttachments(activityId), ...added]);
+    if (state.currentItineraryId === itineraryId) setItemAttachments(activityId, [...getItemAttachments(activityId), ...added]);
     setUploadBtnState(buttonEl, 'success');
     setTimeout(() => {
       renderItineraryMode();
@@ -7874,6 +7867,7 @@ async function hydrateAttachmentsForItinerary(itineraryId) {
     const res = await apiFetch(`/api/itinerary/${encodeURIComponent(itineraryId)}/attachments`);
     if (!res.ok) return;
     const data = await res.json();
+    if (state.currentItineraryId !== itineraryId) return;
     const attachments = Array.isArray(data?.attachments) ? data.attachments : [];
     const grouped = {};
     for (const att of attachments) {
@@ -7939,19 +7933,25 @@ function hydrateLoadedItinerary(itinerary) {
   renderItinerary();
 }
 
+let latestTripClicked = null;
+
 async function loadItineraryById(id) {
   if (!id) return;
+  latestTripClicked = id;
+  const openedBefore = tripOpening;
   try {
     const res = await apiFetch(`/api/itinerary/${encodeURIComponent(id)}`);
     const data = await res.json();
+    if (tripOpening !== openedBefore || latestTripClicked !== id) return;
     if (!res.ok || !data?.itinerary) throw new Error('Failed to load itinerary');
 
     hydrateLoadedItinerary(data.itinerary);
+    const opened = tripOpening;
+    restoreChatHistory();
     await fetchSavedItineraries();
     renderMyTrips();
-    await restoreChatHistory();
-    await hydrateAttachmentsForItinerary(state.currentItineraryId);
-    setStep(4);
+    await hydrateAttachmentsForItinerary(id);
+    if (tripOpening === opened) setStep(4);
   } catch {
     showErrorBanner('Could not load itinerary.');
   }
@@ -7967,7 +7967,7 @@ async function loadPublicSharedItinerary(id) {
   if (!data?.itinerary) throw new Error('Failed to load shared itinerary');
   hydrateLoadedItinerary(data.itinerary);
   state.readOnlyShare = true;
-  await restoreChatHistory();
+  restoreChatHistory();
 }
 
 function syncTripMetaFromInputs() {
@@ -8184,7 +8184,10 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
   setStep(2);
 }
 
+// Saves the open trip to the account and shows it. Returns its id.
 async function generateItinerary() {
+  const opened = tripOpening;
+  const { draftId, chatSessionId } = state;
   syncTripMetaFromInputs();
   buildChecklistFromState();
   const approved = state.activities.filter((a) => state.reviewed[a.id]?.approved);
@@ -8229,7 +8232,6 @@ async function generateItinerary() {
     });
     if (res.status === 404) {
       // Stale ID — fall back to creating a new itinerary
-      state.currentItineraryId = null;
       res = await apiFetch('/api/itinerary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -8244,9 +8246,18 @@ async function generateItinerary() {
     });
   }
   if (!res.ok) throw new Error('Failed to save itinerary');
-  const data = await res.json();
-  state.itinerary = data.itinerary;
-  state.currentItineraryId = data?.itinerary?.id || null;
+  const { itinerary } = await res.json();
+  if (tripOpening !== opened) {
+    // Another trip is open by now. This one is saved, so all that is left is its draft and its chat.
+    if (chatSessionId) saveChatSessionMap({ ...loadChatSessionMap(), [itinerary.id]: chatSessionId });
+    const draft = getDraft();
+    if (draft && draftIdOf(draft) === draftId) clearSnapshot();
+    await fetchSavedItineraries();
+    renderMyTrips();
+    return itinerary.id;
+  }
+  state.itinerary = itinerary;
+  state.currentItineraryId = itinerary.id;
   if (state.chatSessionId) ensureChatSessionId();
   updateCalendarControls();
   renderItinerary();
@@ -8254,7 +8265,8 @@ async function generateItinerary() {
   state.draftId = null;
   await fetchSavedItineraries();
   renderMyTrips();
-  setStep(4);
+  if (state.currentItineraryId === itinerary.id) setStep(4);
+  return itinerary.id;
 }
 
 function buildActivityDigest(a) {
@@ -8450,15 +8462,38 @@ function updateChatSendEnabled() {
   els.chatSend.disabled = !hasText || state.chatLoading;
 }
 
+// Sessions waiting for a reply, which can outlast the trip being open.
+const awaitedChats = new Set();
+
+function setAwaitingReply(sessionId, isAwaited) {
+  awaitedChats[isAwaited ? 'add' : 'delete'](sessionId);
+  showAwaitedReply();
+}
+
+function showAwaitedReply() {
+  state.chatLoading = awaitedChats.has(state.chatSessionId);
+  renderChatMessages();
+  updateChatSendEnabled();
+}
+
+// The server's history, plus what was said here while it loaded. The end of one can repeat the start of the other.
+function joinChat(history, sinceThen) {
+  const same = (a, b) => a.role === b.role && a.content === b.content;
+  let repeated = Math.min(history.length, sinceThen.length);
+  while (!sinceThen.slice(0, repeated).every((msg, i) => same(msg, history[history.length - repeated + i]))) repeated -= 1;
+  return [...history, ...sinceThen.slice(repeated)];
+}
+
 async function restoreChatHistory() {
   const sessionId = ensureChatSessionId();
+  showAwaitedReply();
   let history = [];
   try {
     const res = await apiFetch(`/api/chat/session/${encodeURIComponent(sessionId)}`);
     history = (await res.json()).history || [];
   } catch {}
   if (sessionId !== state.chatSessionId) return; // another trip was opened meanwhile
-  state.chatHistory = history.filter((msg) => msg.role === 'user' || msg.role === 'assistant');
+  state.chatHistory = joinChat(history.filter((msg) => msg.role === 'user' || msg.role === 'assistant'), state.chatHistory);
   renderChatMessages();
 }
 
@@ -8466,20 +8501,20 @@ async function sendChatMessage() {
   const message = (els.chatInput.value || '').trim();
   if (!message || state.chatLoading) return;
 
-  const history = state.chatHistory; // the reply belongs to this trip, even if another is open by then
-  history.push({ role: 'user', content: message });
+  const sessionId = ensureChatSessionId();
+  state.chatHistory.push({ role: 'user', content: message });
   state.chatSuggestionsSuppressedForStep = state.step;
   els.chatInput.value = '';
-  state.chatLoading = true;
-  renderChatMessages();
-  updateChatSendEnabled();
+  setAwaitingReply(sessionId, true);
 
+  const noAnswer = "I couldn't reach my brain just now — try again in a moment.";
+  let reply;
   try {
     const res = await apiFetch('/api/chat/message', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sessionId: ensureChatSessionId(),
+        sessionId,
         message,
         tripContext: getTripContext(),
         tripId: state.currentItineraryId || null
@@ -8487,22 +8522,12 @@ async function sendChatMessage() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Chat failed');
-    history.push({
-      role: 'assistant',
-      content: data.reply || "I couldn't reach my brain just now — try again in a moment."
-    });
+    reply = data.reply || noAnswer;
   } catch (err) {
-    history.push({
-      role: 'assistant',
-      content: err.message || "I couldn't reach my brain just now — try again in a moment."
-    });
-  } finally {
-    if (state.chatHistory === history) {
-      state.chatLoading = false;
-      renderChatMessages();
-      updateChatSendEnabled();
-    }
+    reply = err.message || noAnswer;
   }
+  if (sessionId === state.chatSessionId) state.chatHistory.push({ role: 'assistant', content: reply });
+  setAwaitingReply(sessionId, false);
 }
 
 function discardChat(tripId) {
@@ -8884,13 +8909,18 @@ function saveSnapshot() {
       state.currentItineraryId = null;
       updateCalendarControls();
       saveSnapshot();
+      if (state.chatSessionId) ensureChatSessionId();
     }).catch(() => {});
   }
 
 }
 
+// Counts the trips opened, so an answer that arrives late can tell whether its trip is still the open one.
+let tripOpening = 0;
+
 // Every way of opening or starting a trip begins here.
 function clearTrip() {
+  tripOpening += 1;
   Object.assign(state, blankTrip());
   clearSchedulingPrefs();
   els.tripName.value = '';
@@ -8899,8 +8929,8 @@ function clearTrip() {
   els.numChildren.value = 0;
   [els.reviewSearch, els.reviewCityFilter, els.reviewTypeFilter, els.reviewVerdictFilter, els.reviewSortFilter]
     .forEach((filter) => { filter.value = ''; });
-  renderChatMessages();
-  updateChatSendEnabled();
+  els.chatInput.value = '';
+  showAwaitedReply();
 }
 
 function resetToFresh() {

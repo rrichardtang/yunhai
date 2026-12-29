@@ -2383,4 +2383,6 @@ follows it, that Places hours never reach it, and that a named venue still gets 
   concierge remembered the previous one. A late reply stays with the trip it was asked for.
 - Drafts keep their own scheduling preferences.
 - A share link that fails to open keeps its address, so reloading tries it again. Signed-out errors are in plain words.
-- 10 browser tests (`browser/openingTrips.test.js`).
+- Opening another trip while Finalize is saving no longer lets the next save overwrite the finalized trip. A slow open,
+  an upload or an activity still being added stays with its own trip, and of two trips the last one clicked wins.
+- 20 browser tests (`browser/openingTrips.test.js`).
