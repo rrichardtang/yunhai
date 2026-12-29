@@ -100,7 +100,7 @@ let the push through; a dropped request emptied the My Trips list.
 ### C6 Nothing is lost or doubled across an `await`
 Re-read shared state after waiting. What happens on a double click or two requests at once? Match a late answer by
 its record's id, not by object identity: a refresh replaces the object. Try it arriving before and after a refresh,
-after another trip was opened, and after coming back.
+after another trip was opened, and after coming back to the same one with newer changes.
 *Past:* memories saved while an AI call ran were overwritten; two quick syncs would duplicate events.
 
 ### C7 Ranges behave at their edges

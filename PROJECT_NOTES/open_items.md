@@ -23,6 +23,13 @@ server's three `/api/itinerary/:id/trip-health` routes have no client caller.
 **Context:** Found by felix at `ae4c5d5`; none blocked the push. No live model has run the new refine prompt.
 **Next action:** Fix the three together; run one keyed budget optimization that swaps a venue.
 
+## [2026-12-29] Two saves of one trip can arrive out of order
+**Status:** Deferred
+**Description:** Each save sends the whole trip at once and does not wait for the one before. On a slow connection the older
+one can arrive last and win. Reopening a trip while its save is under way can likewise show the version before it. Not seen
+in practice; a local copy usually exists.
+**Next action:** Send saves of one trip one after the other, or have the server refuse an older one.
+
 ## [2026-12-25] Smaller review findings, not changed
 **Status:** Deferred
 **Description:** Newly learned memory does not reach an open chat until the trip context changes

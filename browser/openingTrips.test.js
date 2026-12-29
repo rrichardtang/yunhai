@@ -348,7 +348,8 @@ test('a trip that loads slowly does not disturb one opened after it', async () =
   try {
     await freshPage();
     await row('Slow trip').getByText('Open', { exact: true }).click();
-    await page.waitForFunction(() => state.tripName === 'Slow trip');
+    await page.locator('#step4.active').waitFor();
+    await goTo(page, 'Setup');
     await WAYS['resuming the draft']();
     await page.waitForTimeout(1200);
     assert.deepEqual(await page.evaluate(() => [state.tripName, state.step, state.attachmentsByItem]), ['My draft', 2, {}]);
@@ -373,16 +374,149 @@ test('of two trips opened quickly, the last one clicked stays open', async () =>
 
 test('an activity still being added does not follow into another trip', async () => {
   planner.saveTrip(SAVED);
-  planner.stubs['/api/activity/add'] = (_req, res) => setTimeout(() => res.json({ activity: { name: 'Late', city: 'Paris', type: 'tour' } }), 600);
+  planner.stubs['/api/activity/add'] = (_req, res) => res.json({ activity: { name: 'Late', city: 'Paris', type: 'tour' } });
   planner.stubs['/api/places/resolve'] = (_req, res) => res.json({ placeId: 'p', name: 'Late' });
   await freshPage();
   await WAYS['resuming the draft']();
+  const { asked, release } = hold('/api/activity/add');
   await page.locator('.add-activity-card').first().click();
   await page.locator('#addActivityName').fill('Late');
   await page.locator('#addActivitySubmit').click();
-  await page.locator('#activitiesGrid h3', { hasText: 'Late' }).waitFor();
+  await asked;
   await goTo(page, 'Setup');
   await WAYS['opening a saved trip']();
-  await page.waitForTimeout(800);
+  release();
+  await page.waitForTimeout(400);
   assert.deepEqual(await page.evaluate(() => [state.activities.length, Object.keys(state.reviewed)]), [1, ['S']]);
+});
+
+const storedTrips = () => page.evaluate(async () => {
+  const { itineraries } = await (await fetch('/api/itineraries')).json();
+  const trips = await Promise.all(itineraries.map(async ({ id }) => (await (await fetch(`/api/itinerary/${id}`)).json()).itinerary));
+  return trips.map(({ tripName, tripBudget }) => [tripName, tripBudget ?? null]).sort();
+});
+async function saveBudget(value) {
+  await page.locator('#tripBudget').fill(String(value));
+  await page.locator('#step1 .save-progress-btn').click();
+}
+const settled = () => page.waitForFunction(() => !savingTrips.size);
+
+for (const comeBack of [false, true]) {
+  test(`changes saved while Finalize is still saving are kept (${comeBack ? 'same trip resumed' : 'another trip opened'})`, async () => {
+    planner.saveTrip(SAVED);
+    await freshPage();
+    await WAYS['resuming the draft']();
+    const { asked, release } = hold('/api/itinerary');
+    await page.evaluate(() => { generateItinerary(); });
+    await asked;
+    await goTo(page, 'Setup');
+    if (comeBack) {
+      await WAYS['resuming the draft']();
+      await goTo(page, 'Setup');
+    }
+    await saveBudget(4321);
+    if (!comeBack) await WAYS['opening a saved trip']();
+    release();
+    await settled();
+    await page.waitForTimeout(200);
+    assert.deepEqual(await storedTrips(), [['My draft', 4321], ['Saved trip', null]]);
+    if (!comeBack) return;
+    assert.equal(await page.evaluate(() => state.step), 1, 'the page stays where the user went');
+    await saveBudget(5000);
+    await page.waitForTimeout(200);
+    assert.deepEqual(await storedTrips(), [['My draft', 5000], ['Saved trip', null]]);
+  });
+}
+
+test('pressing Finalize twice saves the trip once', async () => {
+  await freshPage();
+  await WAYS['resuming the draft']();
+  await page.locator('#continueArrangeBtn').click();
+  await page.locator('#step3.active').waitFor();
+  await page.locator('#generateBtn').dblclick();
+  await page.locator('#step4.active').waitFor();
+  await settled();
+  assert.deepEqual(await storedTrips(), [['My draft', 700]]);
+});
+
+test('a reply the server had already stored is not shown twice', async () => {
+  planner.saveTrip(SAVED);
+  await freshPage();
+  await WAYS['resuming the draft']();
+  let release;
+  const answer = planner.stubs['/api/chat/message'];
+  const asked = new Promise((resolve) => {
+    planner.stubs['/api/chat/message'] = (req, res) => {
+      answer(req, { json: (body) => { release = () => res.json(body); } });
+      resolve();
+    };
+  });
+  try {
+    await ask('Q');
+    await asked;
+    await page.locator('#chatClose').click();
+    await goTo(page, 'Setup');
+    await WAYS['opening a saved trip']();
+    await goTo(page, 'Setup');
+    await WAYS['resuming the draft']();
+    await page.waitForFunction(() => state.chatHistory.length === 2);
+    release();
+    await page.waitForFunction(() => !state.chatLoading);
+    assert.deepEqual(await messagesShown(), ['Q', 'Reply to Q']);
+  } finally {
+    planner.stubs['/api/chat/message'] = answer;
+  }
+});
+
+test('a trip that fails to load says nothing once another one is open', async () => {
+  const slow = planner.saveTrip({ ...SAVED, tripName: 'Slow trip' });
+  planner.saveTrip(SAVED);
+  await freshPage();
+  await page.route(`**/api/itinerary/${slow.id}`, async (route) => {
+    await new Promise((resolve) => { setTimeout(resolve, 400); });
+    await route.abort();
+  });
+  await row('Slow trip').getByText('Open', { exact: true }).click();
+  await WAYS['opening a saved trip']();
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator('#errorBanner').count(), 0);
+});
+
+test('a trip whose files load slowly does not pull the user back to Finalize', async () => {
+  const { id } = planner.saveTrip(SAVED);
+  planner.stubs[`/api/itinerary/${id}/attachments`] = (_req, res) => setTimeout(() => res.json({ attachments: [{ id: 'x', activityId: 'S' }] }), 600);
+  try {
+    await freshPage();
+    await row('Saved trip').getByText('Open', { exact: true }).click();
+    await page.waitForFunction(() => state.tripName === 'Saved trip');
+    await goTo(page, 'Setup');
+    await page.waitForFunction(() => state.attachmentsByItem.S);
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => state.step), 1);
+  } finally {
+    delete planner.stubs[`/api/itinerary/${id}/attachments`];
+  }
+});
+
+test('a second press of Finalize does not save over a trip reopened since', async () => {
+  const { id } = planner.saveTrip(SAVED);
+  await freshPage();
+  await WAYS['opening a saved trip']();
+  let releaseFirst;
+  let puts = 0;
+  await page.route(`**/api/itinerary/${id}`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    puts += 1;
+    if (puts === 1) await new Promise((resolve) => { releaseFirst = resolve; });
+    return route.continue();
+  });
+  await page.evaluate(() => { generateItinerary(); generateItinerary(); });
+  await page.waitForTimeout(150);
+  await goTo(page, 'Setup');
+  await WAYS['opening a saved trip']();
+  await page.waitForTimeout(150);
+  releaseFirst();
+  await settled();
+  await page.waitForTimeout(200);
+  assert.equal(puts, 1);
 });

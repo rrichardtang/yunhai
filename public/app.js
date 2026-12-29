@@ -6106,6 +6106,7 @@ function recalculateDayFromIndex(dayId, startIndex = 1) {
 }
 
 async function updateCommutesForCityDays(dayIds = []) {
+  const opened = tripOpening;
   for (const dayId of dayIds) {
     const day = state.days.find((d) => d.id === dayId);
     if (!day) continue;
@@ -6143,6 +6144,7 @@ async function updateCommutesForCityDays(dayIds = []) {
     });
 
     const commutes = await fetchCommutesForActivities(fullPayload);
+    if (tripOpening !== opened) return;
     commutes.forEach((c) => {
       const selectedMode = resolveSelectedCommuteMode(c);
       const selected = c?.modes?.[selectedMode] || {};
@@ -7938,22 +7940,24 @@ let latestTripClicked = null;
 async function loadItineraryById(id) {
   if (!id) return;
   latestTripClicked = id;
-  const openedBefore = tripOpening;
+  let opened = tripOpening;
+  const isCurrent = () => tripOpening === opened && latestTripClicked === id;
   try {
     const res = await apiFetch(`/api/itinerary/${encodeURIComponent(id)}`);
     const data = await res.json();
-    if (tripOpening !== openedBefore || latestTripClicked !== id) return;
+    if (!isCurrent()) return;
     if (!res.ok || !data?.itinerary) throw new Error('Failed to load itinerary');
 
     hydrateLoadedItinerary(data.itinerary);
-    const opened = tripOpening;
+    opened = tripOpening;
+    setStep(4);
     restoreChatHistory();
     await fetchSavedItineraries();
     renderMyTrips();
     await hydrateAttachmentsForItinerary(id);
-    if (tripOpening === opened) setStep(4);
+    if (isCurrent() && state.step === 4) renderItinerary(); // now with its attachments
   } catch {
-    showErrorBanner('Could not load itinerary.');
+    if (isCurrent()) showErrorBanner('Could not load itinerary.');
   }
 }
 
@@ -8184,10 +8188,36 @@ async function planTrip(citiesToRegenerate = null, lockedByCity = {}) {
   setStep(2);
 }
 
-// Saves the open trip to the account and shows it. Returns its id.
+// Trips being saved by generateItinerary, by id.
+const savingTrips = new Map();
+
+// Saves the open trip to the account and shows it. Returns its id. Pressed again meanwhile, it waits and then
+// updates the same trip instead of storing a second one.
 async function generateItinerary() {
+  state.draftId ||= uid();
+  const tripId = state.currentItineraryId || state.draftId;
+  if (savingTrips.has(tripId)) {
+    const opened = tripOpening;
+    const savedId = await savingTrips.get(tripId);
+    return tripOpening === opened ? generateItinerary() : savedId;
+  }
+  const saving = storeOpenTrip();
+  savingTrips.set(tripId, saving);
+  try {
+    return await saving;
+  } finally {
+    savingTrips.delete(tripId);
+  }
+}
+
+async function storeOpenTrip() {
+  const { currentItineraryId: sentId, draftId, chatSessionId, step: startedOn } = state;
   const opened = tripOpening;
-  const { draftId, chatSessionId } = state;
+  const ownDraft = () => {
+    const draft = getDraft();
+    return draft && draftIdOf(draft) === draftId ? JSON.stringify(draft) : null;
+  };
+  const draftSent = ownDraft();
   syncTripMetaFromInputs();
   buildChecklistFromState();
   const approved = state.activities.filter((a) => state.reviewed[a.id]?.approved);
@@ -8247,25 +8277,29 @@ async function generateItinerary() {
   }
   if (!res.ok) throw new Error('Failed to save itinerary');
   const { itinerary } = await res.json();
-  if (tripOpening !== opened) {
-    // Another trip is open by now. This one is saved, so all that is left is its draft and its chat.
+  const stillOpen = (sentId && state.currentItineraryId === sentId) || state.draftId === draftId;
+  const newerDraft = ownDraft() === draftSent ? null : ownDraft();
+
+  if (!stillOpen) {
     if (chatSessionId) saveChatSessionMap({ ...loadChatSessionMap(), [itinerary.id]: chatSessionId });
-    const draft = getDraft();
-    if (draft && draftIdOf(draft) === draftId) clearSnapshot();
+    const isStored = !newerDraft || (await putTrip(itinerary.id, JSON.parse(newerDraft))).ok;
+    if (isStored && ownDraft() && ownDraft() === (newerDraft || draftSent)) clearSnapshot();
     await fetchSavedItineraries();
     renderMyTrips();
     return itinerary.id;
   }
+
   state.itinerary = itinerary;
   state.currentItineraryId = itinerary.id;
   if (state.chatSessionId) ensureChatSessionId();
   updateCalendarControls();
   renderItinerary();
-  if (!otherDraft()) clearSnapshot();
+  if (newerDraft) saveSnapshot();
+  else if (!otherDraft()) clearSnapshot();
   state.draftId = null;
   await fetchSavedItineraries();
   renderMyTrips();
-  if (state.currentItineraryId === itinerary.id) setStep(4);
+  if (tripOpening === opened && state.step === startedOn) setStep(4);
   return itinerary.id;
 }
 
@@ -8526,7 +8560,7 @@ async function sendChatMessage() {
   } catch (err) {
     reply = err.message || noAnswer;
   }
-  if (sessionId === state.chatSessionId) state.chatHistory.push({ role: 'assistant', content: reply });
+  if (sessionId === state.chatSessionId) state.chatHistory = joinChat(state.chatHistory, [{ role: 'assistant', content: reply }]);
   setAwaitingReply(sessionId, false);
 }
 
@@ -8834,6 +8868,18 @@ function saveProgress() {
   saveSnapshot();
 }
 
+function putTrip(id, snapshot) {
+  const {
+    bookingChecklist: checklist, bookingChecklistNotificationPrefs: notificationPrefs, bookingChecklistIssueMeta: issueMeta,
+    arrangeCity, currentStep, draftId, currentItineraryId, ...trip
+  } = snapshot;
+  return apiFetch(`/api/itinerary/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...trip, bookingChecklist: { checklist, notificationPrefs, issueMeta } })
+  });
+}
+
 function saveSnapshot() {
   if (isDemo()) return;
   syncTripMetaFromInputs();
@@ -8880,30 +8926,7 @@ function saveSnapshot() {
 
   const id = state.currentItineraryId;
   if (id) {
-    apiFetch(`/api/itinerary/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tripName: state.tripName,
-        tripBudget: state.tripBudget,
-        numTravelers: state.numTravelers,
-        numChildren: state.numChildren,
-        cities: state.cities,
-        travels: state.travels,
-        activities: state.activities,
-        placements: state.placements,
-        arrangedSignatures: state.arrangedSignatures,
-        commutes: state.commutes,
-        reviewed: state.reviewed,
-        days: state.days,
-        bookingChecklist: {
-          checklist: state.bookingChecklist,
-          notificationPrefs: state.bookingChecklistNotificationPrefs,
-          issueMeta: state.bookingChecklistIssueMeta
-        },
-        schedulingPrefs: state.schedulingPrefs || defaultSchedulingPrefs()
-      })
-    }).then((res) => {
+    putTrip(id, payload).then((res) => {
       // Someone else's trip, or deleted elsewhere: from here on it is an unsaved trip.
       if (res.status !== 404 || state.currentItineraryId !== id) return;
       state.currentItineraryId = null;

@@ -2385,4 +2385,6 @@ follows it, that Places hours never reach it, and that a named venue still gets 
 - A share link that fails to open keeps its address, so reloading tries it again. Signed-out errors are in plain words.
 - Opening another trip while Finalize is saving no longer lets the next save overwrite the finalized trip. A slow open,
   an upload or an activity still being added stays with its own trip, and of two trips the last one clicked wins.
-- 20 browser tests (`browser/openingTrips.test.js`).
+- Pressing Finalize twice saves the trip once; it used to store a copy per press. Changes saved while it is saving reach
+  the account too.
+- 27 browser tests (`browser/openingTrips.test.js`).
